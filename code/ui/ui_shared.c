@@ -87,9 +87,9 @@ itemDef_t *Menu_SetNextCursorItem( menuDef_t *menu );
 static qboolean Menu_OverActiveItem( menuDef_t *menu, float x, float y );
 
 #ifdef CGAME
-#define MEM_POOL_SIZE  128 * 1024
+#define MEM_POOL_SIZE  256 * 1024
 #else
-#define MEM_POOL_SIZE  2048 * 1024
+#define MEM_POOL_SIZE  2304 * 1024
 #endif
 
 static char memoryPool[MEM_POOL_SIZE];
@@ -421,18 +421,21 @@ const char *String_Alloc( const char *p ) {
 	len = strlen( p );
 	if ( len + strPoolIndex + 1 < STRING_POOL_SIZE ) {
 		int ph = strPoolIndex;
+		int oldPoolIndex = strPoolIndex;
+
 		strcpy( &strPool[strPoolIndex], p );
 		strPoolIndex += len + 1;
 
 		str = strHandle[hash];
-		last = str;
-		while ( str && str->next ) {
+		last = NULL;
+		while ( str ) {
 			last = str;
 			str = str->next;
 		}
 
 		str  = UI_Alloc( sizeof( stringDef_t ) );
 		if ( !str ) {
+			strPoolIndex = oldPoolIndex;
 			return NULL;
 		}
 		str->next = NULL;
@@ -627,6 +630,7 @@ qboolean String_Parse( char **p, const char **out ) {
 	token = COM_ParseExt( p, qfalse );
 	if ( token && token[0] != 0 ) {
 		*( out ) = String_Alloc( token );
+		if (*(out) == NULL) return qfalse;
 		return qtrue;
 	}
 	return qfalse;
@@ -645,6 +649,7 @@ qboolean PC_String_Parse( int handle, const char **out ) {
 	}
 
 	*( out ) = String_Alloc( token.string );
+	if (*(out) == NULL) return qfalse;
 	return qtrue;
 }
 
@@ -1704,7 +1709,7 @@ qboolean Item_EnableShowViaCvar( itemDef_t *item, int flag ) {
 		while ( 1 ) {
 			const char *val;
 			// expect value then ; or NULL, NULL ends list
-			if ( !String_Parse( &p, &val ) ) {
+			if ( !String_Parse( &p, &val ) || val == NULL ) {
 				return ( item->cvarFlags & flag ) ? qfalse : qtrue;
 			}
 

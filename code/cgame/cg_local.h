@@ -1978,6 +1978,9 @@ extern vmCvar_t cg_hitMarkerSize;
 extern vmCvar_t cg_hitMarkerAlpha;
 extern vmCvar_t cg_solidHitMarker;
 
+// direction indicator
+extern vmCvar_t cg_directionIndicator;
+
 extern vmCvar_t cg_reloading;           //----(SA)	added
 
 // JPW NERVE

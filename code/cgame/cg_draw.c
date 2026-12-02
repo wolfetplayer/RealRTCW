@@ -3259,7 +3259,6 @@ static void CG_DrawHitMarker( void ) {
 }
 
 // direction indicator
-#define DIRECTION_INDICATOR_Y				460.0f	// adjust from 640x480
 #define DIRECTION_INDICATOR_WIDTH			360.0f
 #define DIRECTION_INDICATOR_FOV				180.0f	// visible scale range
 #define DIRECTION_INDICATOR_CHAR_WIDTH		12
@@ -3338,9 +3337,16 @@ void CG_DrawDirectionIndicator( void ) {
 	float	yaw, delta, t, x, alpha;
 	int		i;
 	vec4_t	color;
+	float y_indicator;
 
 	if ( cg_directionIndicator.integer <= 0 ) {
 		return;
+	}
+
+	if ( cg_directionIndicator.integer == 1 ) {
+		y_indicator = 460.0f;	// direction indicator bottom
+	} else {
+		y_indicator = 10.0f;	// direction indicator top
 	}
 
 	yaw = cg.predictedPlayerState.viewangles[YAW];
@@ -3348,7 +3354,7 @@ void CG_DrawDirectionIndicator( void ) {
 	// background rect
 	// vec4_t bgColor = { 0.0f, 0.0f, 0.0f, 0.25f };
 	// CG_FillRect( 320.0f - DIRECTION_INDICATOR_WIDTH  * 0.9f * 0.5f,
-	// 			DIRECTION_INDICATOR_Y - 10.0f,
+	// 			y_indicator - 10.0f,
 	// 			DIRECTION_INDICATOR_WIDTH * 0.9f,
 	// 			24.0f,
 	// 			bgColor );
@@ -3391,7 +3397,7 @@ void CG_DrawDirectionIndicator( void ) {
 
 		color[3] = alpha;
 		CG_DrawStringExt( (int)( x - strW * 0.5f ),
-						(int)( DIRECTION_INDICATOR_Y - charH * 0.5f ),
+						(int)( y_indicator - charH * 0.5f ),
 						di->label,
 						color, qtrue, qtrue,
 						charW, charH, 0 );
@@ -3399,7 +3405,7 @@ void CG_DrawDirectionIndicator( void ) {
 		if ( di->isMajorDirection ) {
 			vec4_t tickColor = { 1.0f, 1.0f, 1.0f, alpha * 0.6f };
 			CG_FillRect( x - 0.5f,
-						DIRECTION_INDICATOR_Y + charH * 0.5f + 2.0f,
+						y_indicator + charH * 0.5f + 2.0f,
 						1.0f, 4.0f, tickColor );
 		}
 	}

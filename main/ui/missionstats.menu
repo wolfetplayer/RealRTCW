@@ -1,0 +1,193 @@
+#include "ui/menudef.h"
+
+{
+
+menuDef {
+	name "missionstats"
+	visible 0
+	fullscreen 0
+	rect 0 0 640 480
+	style WINDOW_STYLE_EMPTY
+
+	itemDef {
+		name "background"
+		rect 150 104 340 230
+		ownerdraw CG_MISSIONSTATS_BACKGROUND
+		forecolor 0 0 0 0.6
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "border"
+		rect 150 104 340 230
+		ownerdraw CG_MISSIONSTATS_BORDER
+		forecolor 0.3 0.3 0.3 0.36
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "rowbackgrounds"
+		rect 170 154 300 20
+		ownerdraw CG_MISSIONSTATS_ROWBG
+		forecolor 0.4 0.4 0.4 0.36
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "titlebar"
+		rect 150 104 340 20
+		ownerdraw CG_MISSIONSTATS_TITLEBAR
+		forecolor 0 0.3 0 0.36
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "title"
+		rect 270 120 300 24
+		ownerdraw CG_MISSIONSTATS_TITLE
+		textfont 2
+		textscale 0.313
+		textstyle ITEM_TEXTSTYLE_SHADOWEDMORE
+		forecolor 1 1 1 1
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "exitprompt"
+		rect 255 320 300 20
+		ownerdraw CG_MISSIONSTATS_EXITPROMPT
+		textfont 2
+		textscale 0.225
+		textstyle ITEM_TEXTSTYLE_SHADOWEDMORE
+		forecolor 1 1 1 1
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "time_label"
+		rect 214 168 130 20
+		ownerdraw CG_MISSIONSTATS_TIME_LABEL
+		textfont 2
+		textscale 0.3
+		textstyle ITEM_TEXTSTYLE_SHADOWEDMORE
+		forecolor 1 1 1 1
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "time_value"
+		rect 348 168 130 20
+		ownerdraw CG_MISSIONSTATS_TIME_VALUE
+		textfont 2
+		textscale 0.3
+		textstyle ITEM_TEXTSTYLE_SHADOWEDMORE
+		forecolor 1 1 1 1
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "objectives_label"
+		rect 214 196 130 20
+		ownerdraw CG_MISSIONSTATS_OBJECTIVES_LABEL
+		textfont 2
+		textscale 0.3
+		textstyle ITEM_TEXTSTYLE_SHADOWEDMORE
+		forecolor 1 1 1 1
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "objectives_value"
+		rect 348 196 130 20
+		ownerdraw CG_MISSIONSTATS_OBJECTIVES_VALUE
+		textfont 2
+		textscale 0.3
+		textstyle ITEM_TEXTSTYLE_SHADOWEDMORE
+		forecolor 1 1 1 1
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "secrets_label"
+		rect 214 224 130 20
+		ownerdraw CG_MISSIONSTATS_SECRETS_LABEL
+		textfont 2
+		textscale 0.3
+		textstyle ITEM_TEXTSTYLE_SHADOWEDMORE
+		forecolor 1 1 1 1
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "secrets_value"
+		rect 348 224 130 20
+		ownerdraw CG_MISSIONSTATS_SECRETS_VALUE
+		textfont 2
+		textscale 0.3
+		textstyle ITEM_TEXTSTYLE_SHADOWEDMORE
+		forecolor 1 1 1 1
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "treasure_label"
+		rect 214 252 130 20
+		ownerdraw CG_MISSIONSTATS_TREASURE_LABEL
+		textfont 2
+		textscale 0.3
+		textstyle ITEM_TEXTSTYLE_SHADOWEDMORE
+		forecolor 0.62 0.56 0 1
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "treasure_value"
+		rect 348 252 130 20
+		ownerdraw CG_MISSIONSTATS_TREASURE_VALUE
+		textfont 2
+		textscale 0.3
+		textstyle ITEM_TEXTSTYLE_SHADOWEDMORE
+		forecolor 1 1 1 1
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "attempts_label"
+		rect 214 280 130 20
+		ownerdraw CG_MISSIONSTATS_ATTEMPTS_LABEL
+		textfont 2
+		textscale 0.3
+		textstyle ITEM_TEXTSTYLE_SHADOWEDMORE
+		forecolor 1 1 1 1
+		visible 1
+		decoration
+	}
+
+	itemDef {
+		name "attempts_value"
+		rect 348 280 130 20
+		ownerdraw CG_MISSIONSTATS_ATTEMPTS_VALUE
+		textfont 2
+		textscale 0.3
+		textstyle ITEM_TEXTSTYLE_SHADOWEDMORE
+		forecolor 1 1 1 1
+		visible 1
+		decoration
+	}
+}
+
+}

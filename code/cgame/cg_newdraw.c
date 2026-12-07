@@ -850,6 +850,32 @@ static void CG_DrawPlayerWaves( rectDef_t *rect, int font, float scale, vec4_t c
 	}
 }
 
+static void CG_DrawMissionStatsRect( rectDef_t *rect, vec4_t color ) {
+	color[3] *= cg.missionStatsFadeAlpha;
+	CG_FilledBar( rect->x, rect->y, rect->w, rect->h, color, NULL, NULL, 1.0f, 0 );
+}
+
+static void CG_DrawMissionStatsBorder( rectDef_t *rect, vec4_t color ) {
+	color[3] *= cg.missionStatsFadeAlpha;
+	CG_FilledBar( rect->x - 2, rect->y, 2, rect->h, color, NULL, NULL, 1.0f, 0 );
+	CG_FilledBar( rect->x + rect->w, rect->y, 2, rect->h, color, NULL, NULL, 1.0f, 0 );
+	CG_FilledBar( rect->x - 2, rect->y - 2, rect->w + 4, 2, color, NULL, NULL, 1.0f, 0 );
+	CG_FilledBar( rect->x - 2, rect->y + rect->h, rect->w + 4, 2, color, NULL, NULL, 1.0f, 0 );
+}
+
+static void CG_DrawMissionStatsRowBackgrounds( rectDef_t *rect, vec4_t color ) {
+	int i;
+	color[3] *= cg.missionStatsFadeAlpha;
+	for ( i = 0; i < 5; i++ ) {
+		CG_FilledBar( rect->x, rect->y + ( 28 * i ), rect->w, rect->h, color, NULL, NULL, 1.0f, 0 );
+	}
+}
+
+static void CG_DrawMissionStatsText( rectDef_t *rect, int font, float scale, vec4_t color, int textStyle, const char *text ) {
+	color[3] *= cg.missionStatsFadeAlpha;
+	CG_Text_Paint( rect->x, rect->y, font, scale, color, text, 0, 0, textStyle );
+}
+
 static void CG_DrawHoldableItem( rectDef_t *rect, int font, float scale, qboolean draw2D ) {
 	int	value;
 	gitem_t	*item;
@@ -2154,7 +2180,7 @@ CG_OwnerDraw
 void CG_OwnerDraw( float x, float y, float w, float h, float text_x, float text_y, int ownerDraw, int ownerDrawFlags, int align, float special, int font, float scale, vec4_t color, qhandle_t shader, int textStyle ) {
 	rectDef_t rect;
 
-	if ( cg_drawStatus.integer == 0 ) {
+	if ( cg_drawStatus.integer == 0 && ( ownerDraw < CG_MISSIONSTATS_BACKGROUND || ownerDraw > CG_MISSIONSTATS_ATTEMPTS_VALUE ) ) {
 		return;
 	}
 
@@ -2379,6 +2405,70 @@ void CG_OwnerDraw( float x, float y, float w, float h, float text_x, float text_
 		break;
 	case CG_2NDPLACE:
 		CG_Draw2ndPlace( &rect, font, scale, color, shader, textStyle );
+		break;
+	case CG_MISSIONSTATS_BACKGROUND:
+	case CG_MISSIONSTATS_TITLEBAR:
+		CG_DrawMissionStatsRect( &rect, color );
+		break;
+	case CG_MISSIONSTATS_BORDER:
+		CG_DrawMissionStatsBorder( &rect, color );
+		break;
+	case CG_MISSIONSTATS_ROWBG:
+		CG_DrawMissionStatsRowBackgrounds( &rect, color );
+		break;
+	case CG_MISSIONSTATS_TITLE:
+		CG_DrawMissionStatsText( &rect, font, scale, color, textStyle, CG_translateString( "end_title" ) );
+		break;
+	case CG_MISSIONSTATS_EXITPROMPT:
+		CG_DrawMissionStatsText( &rect, font, scale, color, textStyle,
+			CG_translateString( cg.cursorHintIcon == HINT_NOEXIT ? "end_noexit" : "end_exit" ) );
+		break;
+	case CG_MISSIONSTATS_TIME_LABEL:
+		CG_DrawMissionStatsText( &rect, font, scale, color, textStyle, va( "%s:", CG_translateString( "end_time" ) ) );
+		break;
+	case CG_MISSIONSTATS_TIME_VALUE:
+		CG_DrawMissionStatsText( &rect, font, scale, color, textStyle,
+			va( "%02i:%02i:%02i", cg.missionStatsTimeH, cg.missionStatsTimeM, cg.missionStatsTimeS ) );
+		break;
+	case CG_MISSIONSTATS_OBJECTIVES_LABEL: {
+		vec4_t labelColor;
+		Vector4Copy( color, labelColor );
+		if ( cg.missionStatsObjectives < cg.missionStatsObjectivesTotal ) {
+			labelColor[0] = 1;
+			labelColor[1] = labelColor[2] = 0;
+		}
+		CG_DrawMissionStatsText( &rect, font, scale, labelColor, textStyle, va( "%s:", CG_translateString( "end_objectives" ) ) );
+		break;
+	}
+	case CG_MISSIONSTATS_OBJECTIVES_VALUE:
+		CG_DrawMissionStatsText( &rect, font, scale, color, textStyle,
+			va( "%i/%i", cg.missionStatsObjectives, cg.missionStatsObjectivesTotal ) );
+		break;
+	case CG_MISSIONSTATS_SECRETS_LABEL:
+		CG_DrawMissionStatsText( &rect, font, scale, color, textStyle, va( "%s:", CG_translateString( "end_secrets" ) ) );
+		break;
+	case CG_MISSIONSTATS_SECRETS_VALUE:
+		CG_DrawMissionStatsText( &rect, font, scale, color, textStyle,
+			va( "%i/%i", cg.missionStatsSecrets, cg.missionStatsSecretsTotal ) );
+		break;
+	case CG_MISSIONSTATS_TREASURE_LABEL: {
+		vec4_t labelColor;
+		Vector4Copy( color, labelColor );
+		if ( cg.missionStatsTreasure < cg.missionStatsTreasureTotal || !cg.missionStatsTreasureTotal ) {
+			labelColor[0] = labelColor[1] = labelColor[2] = 1;
+		}
+		CG_DrawMissionStatsText( &rect, font, scale, labelColor, textStyle, va( "%s:", CG_translateString( "end_treasure" ) ) );
+		break;
+	}
+	case CG_MISSIONSTATS_TREASURE_VALUE:
+		CG_DrawMissionStatsText( &rect, font, scale, color, textStyle,
+			va( "%i/%i", cg.missionStatsTreasure, cg.missionStatsTreasureTotal ) );
+		break;
+	case CG_MISSIONSTATS_ATTEMPTS_LABEL:
+		CG_DrawMissionStatsText( &rect, font, scale, color, textStyle, va( "%s:", CG_translateString( "end_attempts" ) ) );
+		break;
+	case CG_MISSIONSTATS_ATTEMPTS_VALUE:
+		CG_DrawMissionStatsText( &rect, font, scale, color, textStyle, va( "%i", cg.missionStatsAttempts ) );
 		break;
 	default:
 		break;

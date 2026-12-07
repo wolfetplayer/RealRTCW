@@ -2835,6 +2835,8 @@ void CG_LoadHudMenu( void ) {
 	} else if (cg_hudStyle.integer == 10) {
 	CG_LoadMenus( "ui/hud/custom_hud5.txt");
 	}
+
+	CG_ParseMenu( "ui/missionstats.menu" );
 }
 
 void CG_AssetCache( void ) {

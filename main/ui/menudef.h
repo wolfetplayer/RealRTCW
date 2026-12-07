@@ -262,6 +262,23 @@ If you have questions concerning this license or the applicable additional terms
 #define CG_PLAYER_KILLS             87
 #define CG_PLAYER_WAVES             88
 
+#define CG_MISSIONSTATS_BACKGROUND      89
+#define CG_MISSIONSTATS_BORDER          90
+#define CG_MISSIONSTATS_TITLEBAR        91
+#define CG_MISSIONSTATS_ROWBG           92
+#define CG_MISSIONSTATS_TITLE           93
+#define CG_MISSIONSTATS_EXITPROMPT      94
+#define CG_MISSIONSTATS_TIME_LABEL          95
+#define CG_MISSIONSTATS_TIME_VALUE          96
+#define CG_MISSIONSTATS_OBJECTIVES_LABEL    97
+#define CG_MISSIONSTATS_OBJECTIVES_VALUE    98
+#define CG_MISSIONSTATS_SECRETS_LABEL       99
+#define CG_MISSIONSTATS_SECRETS_VALUE       100
+#define CG_MISSIONSTATS_TREASURE_LABEL      101
+#define CG_MISSIONSTATS_TREASURE_VALUE      102
+#define CG_MISSIONSTATS_ATTEMPTS_LABEL      103
+#define CG_MISSIONSTATS_ATTEMPTS_VALUE      104
+
 #define UI_OWNERDRAW_BASE           200
 #define UI_HANDICAP                 200
 #define UI_EFFECTS                  201

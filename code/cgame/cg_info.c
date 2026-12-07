@@ -209,85 +209,35 @@ CG_DrawExitStats
 */
 
 void CG_DrawExitStats( void ) {
-	int i, y, v, j;
-	float *color;   // faded color based on cursor hint drawing
-	float color2[4] = {0, 0, 0, 1};
+	int i;
+	float *fade;
 	const char *str;
 	char *mstats, *token;
-
-	#define MAX_STATS_VARS  64
-	int vars[MAX_STATS_VARS];
-	char *formatStr = NULL; // TTimo: init
-	int varIndex = 0;     // TTimo: init
+	menuDef_t *menu;
 
 	if ( cg_paused.integer ) {
 		// no draw if any menu's are up	 (or otherwise paused)
 		return;
 	}
 
-	color = CG_FadeColor( cg.cursorHintTime, cg.cursorHintFade );
+	fade = CG_FadeColor( cg.cursorHintTime, cg.cursorHintFade );
 
-	if ( !color ) { // currently faded out, don't draw
+	if ( !fade ) { // currently faded out, don't draw
 		return;
 	}
 
 	// check for fade up
 	if ( cg.time < ( cg.exitStatsTime + cg.exitStatsFade ) ) {
-		color[3] = (float)( cg.time - cg.exitStatsTime ) / (float)cg.exitStatsFade;
+		cg.missionStatsFadeAlpha = (float)( cg.time - cg.exitStatsTime ) / (float)cg.exitStatsFade;
+	} else {
+		cg.missionStatsFadeAlpha = fade[3];
 	}
-
-	color2[3] = color[3];
 
 	// parse it
 	str = CG_ConfigString( CS_MISSIONSTATS );
 
 	if ( !str || !str[0] ) {
 		return;
-	}
-
-	// background
-	color2[3] *= 0.6f;
-	CG_FilledBar( 150, 104, 340, 230, color2, NULL, NULL, 1.0f, 0 );
-
-	color2[0] = color2[1] = color2[2] = 0.3f;
-	color2[3] *= 0.6f;
-
-	// border
-	CG_FilledBar( 148, 104, 2, 230, color2, NULL, NULL, 1.0f, 0 );    // left
-	CG_FilledBar( 490, 104, 2, 230, color2, NULL, NULL, 1.0f, 0 );    // right
-	CG_FilledBar( 148, 102, 344, 2, color2, NULL, NULL, 1.0f, 0 );    // top
-	CG_FilledBar( 148, 334, 344, 2, color2, NULL, NULL, 1.0f, 0 );    // bot
-
-
-	// text boxes
-	color2[0] = color2[1] = color2[2] = 0.4f;
-	for ( i = 0; i < 5; i++ ) {
-		CG_FilledBar( 170, 154 + ( 28 * i ), 300, 20, color2, NULL, NULL, 1.0f, 0 );
-	}
-
-
-	// green title
-	color2[0] = color2[2] = 0;
-	color2[1] = 0.3f;
-	CG_FilledBar( 150, 104, 340, 20, color2, NULL, NULL, 1.0f, 0 );
-
-	color2[0] = color2[1] = color2[2] = 0.2f;
-
-	// title
-	color2[0] = color2[1] = color2[2] = 1;
-	color2[3] = color[3];
-	//----(SA)	scale change per MK
-	CG_Text_Paint( 270, 120, 2, 0.313f, color2, va( "%s", CG_translateString( "end_title" ) ), 0, 0, ITEM_TEXTSTYLE_SHADOWEDMORE );
-
-	color2[0] = color2[1] = color2[2] = 1;
-	if ( cg.cursorHintIcon == HINT_NOEXIT ) {
-		// "exit not available"
-		//----(SA)	scale change per MK
-		CG_Text_Paint( 260, 320, 2, 0.225f, color2, va( "%s", CG_translateString( "end_noexit" ) ), 0, 0, ITEM_TEXTSTYLE_SHADOWEDMORE );
-	} else {
-		// "forward to proceed"
-		//----(SA)	scale change per MK
-		CG_Text_Paint( 250, 320, 2, 0.225f, color2, va( "%s", CG_translateString( "end_exit" ) ), 0, 0, ITEM_TEXTSTYLE_SHADOWEDMORE );
 	}
 
 	mstats = (char*)str + 2;    // add offset for 's='
@@ -297,62 +247,33 @@ void CG_DrawExitStats( void ) {
 		}
 	}
 
-	for ( i = 0, y = 0, v = 0; statsItems[i].label; i++ ) {
-		y += statsItems[i].YOfs;
+	token = COM_Parse( &mstats );
+	cg.missionStatsTimeH = atoi( token );
+	token = COM_Parse( &mstats );
+	cg.missionStatsTimeM = atoi( token );
+	token = COM_Parse( &mstats );
+	cg.missionStatsTimeS = atoi( token );
 
-		VectorCopy4( statsItems[i].labelColor, color2 );
-		color2[3] = statsItems[i].formatColor[3] = color[3];    // set proper alpha
+	token = COM_Parse( &mstats );
+	cg.missionStatsObjectives = atoi( token );
+	token = COM_Parse( &mstats );
+	cg.missionStatsObjectivesTotal = atoi( token );
 
+	token = COM_Parse( &mstats );
+	cg.missionStatsSecrets = atoi( token );
+	token = COM_Parse( &mstats );
+	cg.missionStatsSecretsTotal = atoi( token );
 
-		if ( statsItems[i].numVars ) {
-			varIndex = v;
-			for ( j = 0; j < statsItems[i].numVars; j++ ) {
-				token = COM_Parse( &mstats );
-				if ( !token[0] ) {
-					CG_Error( "error parsing mission stats\n" );
-					return;
-				}
+	token = COM_Parse( &mstats );
+	cg.missionStatsTreasure = atoi( token );
+	token = COM_Parse( &mstats );
+	cg.missionStatsTreasureTotal = atoi( token );
 
-				vars[v++] = atoi( token );
-			}
+	token = COM_Parse( &mstats );
+	cg.missionStatsAttempts = atoi( token );
 
-			// build the formatStr
-			switch ( statsItems[i].numVars ) {
-			case 1:
-				formatStr = va( statsItems[i].format, vars[varIndex] );
-				break;
-			case 2:
-				formatStr = va( statsItems[i].format, vars[varIndex], vars[varIndex + 1] );
-				break;
-			case 3:
-				formatStr = va( statsItems[i].format, vars[varIndex], vars[varIndex + 1], vars[varIndex + 2] );
-				break;
-			case 4:
-				formatStr = va( statsItems[i].format, vars[varIndex], vars[varIndex + 1], vars[varIndex + 2], vars[varIndex + 3] );
-				break;
-			}
-
-			CG_Text_Paint( statsItems[i].formatX, y, 2, 0.3, statsItems[i].formatColor, formatStr, 0, 0, statsItems[i].formatFlags );
-		}
-
-		if ( i == 1 ) {  // 'objectives'
-			if ( vars[varIndex] < vars[varIndex + 1] ) { // missing objectives, draw in red
-				color2[0] = 1;
-				color2[1] = color2[2] = 0;
-			}
-		}
-
-		if ( i == 3 ) {  // 'treasure'
-			if ( vars[varIndex] < vars[varIndex + 1] || !vars[varIndex + 1] ) {    // missing treasure, only draw in white (gold when you got em all)  (unless there's no gold available, then 0/0 shows white)
-				color2[0] = color2[1] = color2[2] = 1;  // white
-			}
-		}
-
-		CG_Text_Paint( statsItems[i].labelX, y, 2, 0.3, color2, va( "%s:", CG_translateString( statsItems[i].label ) ), 0, 0, statsItems[i].labelFlags );
-	}
-
-	COM_Parse( &mstats );
-	// end (parse it)
+	menu = Menus_FindByName( "missionstats" );
+	Menu_Paint( menu, qtrue );
 }
 
 /*

@@ -3258,6 +3258,159 @@ static void CG_DrawHitMarker( void ) {
 	trap_R_SetColor( NULL );
 }
 
+// direction indicator
+#define DIRECTION_INDICATOR_WIDTH			360.0f
+#define DIRECTION_INDICATOR_FOV				180.0f	// visible scale range
+#define DIRECTION_INDICATOR_CHAR_WIDTH		12
+#define DIRECTION_INDICATOR_CHAR_HEIGHT		16
+
+typedef struct {
+	const char	*label;
+	float		angle;		// 0=E 90=N 180=S 270=W, XY coordinate system plane
+	qboolean	isMajorDirection;
+} directionIndicatorMark_t;
+
+static const directionIndicatorMark_t diMarks[] = {
+	// major direction
+	{ "E",    0.0f, qtrue  },
+	{ "NE",  45.0f, qtrue  },
+	{ "N",   90.0f, qtrue  },	// corresponding to the Y-axis of the map
+	{ "NW", 135.0f, qtrue  },
+	{ "W",  180.0f, qtrue  },
+	{ "SW", 225.0f, qtrue  },
+	{ "S",  270.0f, qtrue  },
+	{ "SE", 315.0f, qtrue  },
+	// scale value
+	{ "15",  75.0f, qfalse },
+	{ "30",  60.0f, qfalse },
+	{ "60",  30.0f, qfalse },
+	{ "75",  15.0f, qfalse },
+	{ "105",345.0f, qfalse },
+	{ "120",330.0f, qfalse },
+	{ "150",300.0f, qfalse },
+	{ "165",285.0f, qfalse },
+	{ "195",255.0f, qfalse },
+	{ "210",240.0f, qfalse },
+	{ "240",210.0f, qfalse },
+	{ "255",195.0f, qfalse },
+	{ "285",165.0f, qfalse },
+	{ "300",150.0f, qfalse },
+	{ "330",120.0f, qfalse },
+	{ "345",105.0f, qfalse },
+};
+#define DIRECTION_INDICATOR_MARKS_NUM (sizeof(diMarks)/sizeof(diMarks[0]))
+
+static float CG_DirectionIndicatorAngleDelta( float a, float b ) {
+	float d = a - b;
+	while ( d >  180.0f ) d -= 360.0f;
+	while ( d < -180.0f ) d += 360.0f;
+	return d;
+}
+
+static void CG_DirectionIndicatorFontSize( float t, qboolean isMajor, int *charW, int *charH ) {
+	int baseW = isMajor ? DIRECTION_INDICATOR_CHAR_WIDTH : DIRECTION_INDICATOR_CHAR_WIDTH - 4;
+	int baseH = isMajor ? DIRECTION_INDICATOR_CHAR_HEIGHT : DIRECTION_INDICATOR_CHAR_HEIGHT - 6;
+	float f;
+
+	if ( t < 0.2f ) {
+		f = 1.0f;
+	} else if ( t < 0.45f ) {
+		f = 0.8f;
+	} else if ( t < 0.65f ) {
+		f = 0.65f;
+	} else {
+		f = 0.5f;
+	}
+
+	*charW = (int)(baseW * f + 0.5f);
+	*charH = (int)(baseH * f + 0.5f);
+	if ( *charW < 1 ) *charW = 1;
+	if ( *charH < 1 ) *charH = 1;
+}
+
+/*
+==============
+CG_DrawDirectionIndicator
+==============
+*/
+void CG_DrawDirectionIndicator( void ) {
+	float	yaw, delta, t, x, alpha;
+	int		i;
+	vec4_t	color;
+	float y_indicator;
+
+	if ( cg_directionIndicator.integer <= 0 ) {
+		return;
+	}
+
+	if ( cg_directionIndicator.integer == 1 ) {
+		y_indicator = 460.0f;	// direction indicator bottom
+	} else {
+		y_indicator = 10.0f;	// direction indicator top
+	}
+
+	yaw = cg.predictedPlayerState.viewangles[YAW];
+
+	// background rect
+	// vec4_t bgColor = { 0.0f, 0.0f, 0.0f, 0.25f };
+	// CG_FillRect( 320.0f - DIRECTION_INDICATOR_WIDTH  * 0.9f * 0.5f,
+	// 			y_indicator - 10.0f,
+	// 			DIRECTION_INDICATOR_WIDTH * 0.9f,
+	// 			24.0f,
+	// 			bgColor );
+
+	for ( i = 0; i < DIRECTION_INDICATOR_MARKS_NUM; i++ ) {
+		const directionIndicatorMark_t *di = &diMarks[i];
+		int charW, charH, strW;
+
+		delta = CG_DirectionIndicatorAngleDelta( di->angle, yaw );
+
+		// over visible scale range, skip
+		if ( delta < -DIRECTION_INDICATOR_FOV * 0.5f || delta > DIRECTION_INDICATOR_FOV * 0.5f ) {
+			continue;
+		}
+
+		t = fabsf( delta ) / ( DIRECTION_INDICATOR_FOV * 0.5f );
+
+		// too crowded, skip
+		if ( !di->isMajorDirection && t > 0.80f ) {
+			continue;
+		}
+
+		x = 320.0f + ( -delta / ( DIRECTION_INDICATOR_FOV * 0.5f ) ) * ( DIRECTION_INDICATOR_WIDTH * 0.5f );
+		alpha = 1.0f - t;
+		alpha = alpha * alpha;
+		if ( alpha <= 0.02f ) {
+			continue;
+		}
+
+		// font scaling
+		CG_DirectionIndicatorFontSize( t, di->isMajorDirection, &charW, &charH );
+		strW = CG_DrawStrlen( di->label ) * charW;
+
+		// alpha
+		if ( di->isMajorDirection ) {
+			color[0] = 1.0f; color[1] = 1.0f; color[2] = 1.0f;
+		} else {
+			color[0] = 0.75f; color[1] = 0.75f; color[2] = 0.75f;
+		}
+
+		color[3] = alpha;
+		CG_DrawStringExt( (int)( x - strW * 0.5f ),
+						(int)( y_indicator - charH * 0.5f ),
+						di->label,
+						color, qtrue, qtrue,
+						charW, charH, 0 );
+
+		if ( di->isMajorDirection ) {
+			vec4_t tickColor = { 1.0f, 1.0f, 1.0f, alpha * 0.6f };
+			CG_FillRect( x - 0.5f,
+						y_indicator + charH * 0.5f + 2.0f,
+						1.0f, 4.0f, tickColor );
+		}
+	}
+}
+
 /*
 ==============
 CG_DrawDynamiteStatus
@@ -4173,6 +4326,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 		CG_DrawWeapReticle();   // (for scopes)
 		CG_DrawCrosshair();
 		CG_DrawHoldableSelect();
+		CG_DrawDirectionIndicator();
 		if ( cg.zoomedBinoc ) {
 			CG_DrawBinocReticle();  // (for binocs)
 			return;
@@ -4242,6 +4396,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame) {
 			CG_DrawGameSavedString();
 			CG_DrawReward();
 			CG_DrawHitMarker();
+			CG_DrawDirectionIndicator();
 		}
 	}
 

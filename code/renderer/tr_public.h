@@ -31,7 +31,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tr_types.h"
 
-#define REF_API_VERSION     8
+#define REF_API_VERSION     9
+// Bumped to 9: refexport_t added AddSpotLightToScene
 
 //
 // these are the functions exported by the refresh module
@@ -78,7 +79,12 @@ typedef struct {
 	// Ridah
 	void ( *AddPolysToScene )( qhandle_t hShader, int numVerts, const polyVert_t *verts, int numPolys );
 	// done.
+	// overdraw high bits carry the REF_*_DLIGHT flags; see REF_ADDITIVE_DLIGHT in q_shared.h and RE_AddLightToScene in tr_scene.c:
+	// pass REF_ADDITIVE_DLIGHT to use the flashlight's new brightening logic
 	void ( *AddLightToScene )( const vec3_t org, float intensity, float r, float g, float b, int overdraw );
+	// flashlight
+	// spot light interface: see RE_AddSpotLightToScene in tr_scene.c for the parameter meanings
+	void ( *AddSpotLightToScene )( const vec3_t org, const vec3_t dir, float intensity, float r, float g, float b, float cosInner, float cosOuter, float startRadius, int overdraw );
 //----(SA)
 	void ( *AddCoronaToScene )( const vec3_t org, float r, float g, float b, float scale, int id, int flags );
 	void ( *SetFog )( int fogvar, int var1, int var2, float r, float g, float b, float density );

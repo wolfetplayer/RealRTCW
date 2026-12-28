@@ -1535,6 +1535,128 @@ static void R_CreateDlightImage( void ) {
 	tr.dlightImage = R_CreateImage( "*dlight", (byte *)data, DLIGHT_SIZE, DLIGHT_SIZE, IMGTYPE_COLORALPHA, IMGFLAG_CLAMPTOEDGE, 0 );
 }
 
+/*
+================
+R_FlashlightCreateSpotImages
+
+Creates the two lookup textures used by the per-pixel spotlight path:
+  *spotlight   - angular cone profile (radial, warm hotspot at centre,
+                 smooth falloff to 0 at the outer cone edge; the inner
+                 cone radius comes from r_flashlightInnerCone)
+  *spotfalloff - 2D distance falloff profile (u = axial gate, v = range
+                 window curve; curve parameter from r_flashlightFalloffCurve)
+================
+*/
+#define SPOT_IMAGE_SIZE 64
+
+static float R_FlashlightSmoothStep( float edge0, float edge1, float x ) {
+	float t;
+
+	if ( edge1 <= edge0 ) {
+		return ( x >= edge1 ) ? 1.0f : 0.0f;
+	}
+	t = ( x - edge0 ) / ( edge1 - edge0 );
+	if ( t <= 0.0f ) {
+		return 0.0f;
+	}
+	if ( t >= 1.0f ) {
+		return 1.0f;
+	}
+	return t * t * ( 3.0f - 2.0f * t );
+}
+
+static void R_FlashlightCreateSpotImages( void ) {
+	static byte spotData[SPOT_IMAGE_SIZE][SPOT_IMAGE_SIZE][4];
+	static byte falloffData[SPOT_IMAGE_SIZE][SPOT_IMAGE_SIZE][4];
+	int x, y;
+	const float half = SPOT_IMAGE_SIZE * 0.5f;
+	float curve = ( r_flashlightFalloffCurve ) ? r_flashlightFalloffCurve->value : 0.5f;
+	float innerR = ( r_flashlightInnerCone ) ? r_flashlightInnerCone->value : 0.2f;
+
+	// range-check once more here: R_FlashlightCreateSpotImages runs at renderer init /
+	// vid_restart, after R_Register, but keep the texture generation safe even
+	// if a cvar pointer is missing or its range check was bypassed.
+	if ( curve < 0.0f ) {
+		curve = 0.0f;
+	} else if ( curve > 8.0f ) {
+		curve = 8.0f;
+	}
+	if ( innerR < 0.0f ) {
+		innerR = 0.0f;
+	} else if ( innerR > 0.9f ) {
+		innerR = 0.9f;
+	}
+
+	// angular spotlight texture: radial profile, texcoord (0.5,0.5) at axis
+	for ( y = 0; y < SPOT_IMAGE_SIZE; y++ ) {
+		for ( x = 0; x < SPOT_IMAGE_SIZE; x++ ) {
+			float dx = ( x + 0.5f ) - half;
+			float dy = ( y + 0.5f ) - half;
+			float r = ( float )sqrt( dx * dx + dy * dy ) / half;
+			float hot, fall, intensity;
+
+			if ( r >= 1.0f ) {
+				hot = 0.0f;
+				intensity = 0.0f;
+			} else {
+				// bright inner hotspot disc + inner/outer cone envelope
+				// (r_flashlightInnerCone = normalized inner cone radius)
+				hot = 1.0f - R_FlashlightSmoothStep( 0.0f, 0.35f, r );
+				fall = 1.0f - R_FlashlightSmoothStep( innerR, 1.0f, r );
+				intensity = fall * ( 0.82f + 0.18f * hot );
+				if ( intensity < 0.0f ) {
+					intensity = 0.0f;
+				} else if ( intensity > 1.0f ) {
+					intensity = 1.0f;
+				}
+			}
+
+			// slight warm tint only in the hotspot: neutral (255,255,255)*I outside
+			spotData[y][x][0] = ( byte )Com_Clamp( 0, 255, intensity * 255.0f );
+			spotData[y][x][1] = ( byte )Com_Clamp( 0, 255, intensity * ( 255.0f - 5.0f * hot ) );
+			spotData[y][x][2] = ( byte )Com_Clamp( 0, 255, intensity * ( 255.0f - 20.0f * hot ) );
+			spotData[y][x][3] = 255;
+		}
+	}
+	tr.spotImage = R_CreateImage( "*spotlight", ( byte * )spotData, SPOT_IMAGE_SIZE, SPOT_IMAGE_SIZE, IMGTYPE_COLORALPHA, IMGFLAG_CLAMPTOEDGE, 0 );
+
+	// distance falloff texture (2D profile):
+	//   u = 0.5 + 0.5 * ( axial z / light radius )  -- axial gate only
+	//       u <= 0.5 -> 0 (behind the light / z <= 0 dead zone),
+	//       0.5 < u < 1.0 -> 1, u >= 1.0 -> 0 (beyond the axial radius)
+	//   v = effLen / light radius                  -- smooth range window
+	//       F(v) = 1 / ( 1 + c * v^2 ) * ( 1 - v^4 )^2
+	//       F(0) = 1, F(1) = 0 with zero slope at v = 1: monotonically falling,
+	//       no flat top and no hard cut.  Values outside [0,1] are handled by
+	//       CLAMPTOEDGE (v) and the u gate (points behind the light, or
+	//       effLen beyond the radius).
+	// final value = gate(u) * F(v)
+	for ( y = 0; y < SPOT_IMAGE_SIZE; y++ ) {
+		float v = ( float )y / ( SPOT_IMAGE_SIZE - 1 );
+		float v2 = v * v;
+		float window = 1.0f - v2 * v2;
+		float profile = ( 1.0f / ( 1.0f + curve * v2 ) ) * window * window;
+
+		if ( profile < 0.0f ) {
+			profile = 0.0f;
+		} else if ( profile > 1.0f ) {
+			profile = 1.0f;
+		}
+
+		for ( x = 0; x < SPOT_IMAGE_SIZE; x++ ) {
+			float u = ( float )x / ( SPOT_IMAGE_SIZE - 1 );
+			float gate = ( u > 0.5f && u < 1.0f ) ? 1.0f : 0.0f;
+			byte b = ( byte )Com_Clamp( 0, 255, gate * profile * 255.0f );
+
+			falloffData[y][x][0] = b;
+			falloffData[y][x][1] = b;
+			falloffData[y][x][2] = b;
+			falloffData[y][x][3] = 255;
+		}
+	}
+	tr.spotFalloffImage = R_CreateImage( "*spotfalloff", ( byte * )falloffData, SPOT_IMAGE_SIZE, SPOT_IMAGE_SIZE, IMGTYPE_COLORALPHA, IMGFLAG_CLAMPTOEDGE, 0 );
+}
+
 
 /*
 =================
@@ -1711,6 +1833,7 @@ void R_CreateBuiltinImages( void ) {
 	}
 
 	R_CreateDlightImage();
+	R_FlashlightCreateSpotImages(); // flashlight
 	R_CreateFogImage();
 }
 

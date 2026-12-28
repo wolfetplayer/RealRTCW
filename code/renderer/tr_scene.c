@@ -314,15 +314,163 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 =====================
 RE_AddLightToScene
 
+The high bits of overdraw carry the flashlight dlight flags
+(REF_FORCE_DLIGHT / REF_JUNIOR_DLIGHT / REF_ADDITIVE_DLIGHT /
+REF_PRIORITY_DLIGHT, see q_shared.h):
+  REF_ADDITIVE_DLIGHT - enables addittibe dynamic light brightening logic:
+                        the light is added (additive blend) and its cookie is
+                        modulated by the surface's diffuse stage instead of
+                        the original multiplicative brightening.  Without
+                        this flag the original multiplicative dlight is used.
+  REF_PRIORITY_DLIGHT - keep a dlight slot even when all MAX_DLIGHTS (32)
+                        slots are in use (one non-priority light is sacrificed).
+  REF_FORCE_DLIGHT    - bypass the r_dynamiclight enabled check.
 =====================
 */
 void RE_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b, int overdraw ) {
 	dlight_t    *dl;
+	qboolean    additive;
+	qboolean    priority;
+	int         slot;
 
 	if ( !tr.registered ) {
 		return;
 	}
-	if ( r_numdlights >= MAX_DLIGHTS ) {
+
+	priority = ( overdraw & REF_PRIORITY_DLIGHT ) ? qtrue : qfalse;
+
+	// Pick the dlight slot.  A normal light needs a free slot; a priority light
+	// (the flashlight) must always get one, so when all slots of this scene are
+	// in use it reclaims the last normal slot instead of being dropped.
+	slot = -1;
+	if ( r_numdlights < MAX_DLIGHTS ) {
+		slot = r_numdlights;
+	} else if ( priority ) {
+		// scan from the back for a non-priority slot belonging to this scene/view
+		for ( slot = MAX_DLIGHTS - 1; slot >= r_firstSceneDlight; slot-- ) {
+			if ( !backEndData->dlights[slot].priority ) {
+				break;
+			}
+		}
+		if ( slot < r_firstSceneDlight ) {
+			// every slot of this scene is a priority light: reuse the last slot
+			slot = MAX_DLIGHTS - 1;
+		}
+	}
+	if ( slot < 0 || slot < r_firstSceneDlight ) {
+		// normal light with all slots full (or no slot left for this view)
+		return;
+	}
+
+	if ( intensity <= 0 ) {
+		return;
+	}
+	// these cards don't have the correct blend mode
+	if ( glConfig.hardwareType == GLHW_RIVA128 || glConfig.hardwareType == GLHW_PERMEDIA2 ) {
+		return;
+	}
+	// RF, allow us to force some dlights under all circumstances
+	if ( !( overdraw & REF_FORCE_DLIGHT ) ) {
+		if ( r_dynamiclight->integer == 0 ) {
+			return;
+		}
+		// note: dl->forced is never assigned anywhere in the engine (pre-existing bug)
+		if ( r_dynamiclight->integer == 2 && !( backEndData->dlights[slot].forced ) ) { // flashlight: uses the picked slot
+			return;
+		}
+	}
+
+	if ( r_dlightScale->value <= 0 ) { //----(SA)	added
+		return;
+	}
+
+	additive = ( overdraw & REF_ADDITIVE_DLIGHT ) ? qtrue : qfalse; // flashlight
+
+	overdraw &= ~REF_FORCE_DLIGHT;
+	overdraw &= ~REF_JUNIOR_DLIGHT;
+	overdraw &= ~REF_ADDITIVE_DLIGHT; // flashlight
+	overdraw &= ~REF_PRIORITY_DLIGHT; // flashlight
+
+	if ( r_numdlights < MAX_DLIGHTS ) {
+		r_numdlights++; // appending a new slot; a reclaimed slot does not grow the list
+	}
+	dl = &backEndData->dlights[slot];
+	VectorCopy( org, dl->origin );
+
+	dl->radius = intensity * r_dlightScale->value;  //----(SA)	modified
+	dl->color[0] = r;
+	dl->color[1] = g;
+	dl->color[2] = b;
+	dl->dlshader = NULL;
+	dl->overdraw = 0;
+
+	// flashlight
+	dl->additive = additive;
+	dl->priority = priority;
+	dl->spot = qfalse;
+	VectorClear( dl->direction );
+	VectorClear( dl->transformedDir );
+	dl->cosInner = 0.0f;
+	dl->cosOuter = 0.0f;
+	dl->startRadius = 0.0f;
+
+	if ( overdraw == 10 ) { // sorry, hijacking 10 for a quick hack (SA)
+		dl->dlshader = R_GetShaderByHandle( RE_RegisterShader( "negdlightshader" ) );
+	} else if ( overdraw == 11 ) { // 11 is flames
+		dl->dlshader = R_GetShaderByHandle( RE_RegisterShader( "flamedlightshader" ) );
+	} else {
+		dl->overdraw = overdraw;
+	}
+}
+// done.
+
+/*
+=====================
+RE_AddSpotLightToScene
+
+spot light: same as RE_AddLightToScene, plus a cone.
+  org         - world-space light origin
+  dir         - world-space light direction (normalized inside)
+  intensity   - light radius in world units (scaled by r_dlightScale)
+  r, g, b     - light color (0..1)
+  cosInner    - cosine of the inner cone half angle (full brightness inside)
+  cosOuter    - cosine of the outer cone half angle (no light outside); cosInner >= cosOuter
+  startRadius - cone radius at the light origin in world units (0 = pure cone apex)
+  overdraw    - same high-bit flags as RE_AddLightToScene (REF_ADDITIVE_DLIGHT etc.)
+=====================
+*/
+void RE_AddSpotLightToScene( const vec3_t org, const vec3_t dir, float intensity, float r, float g, float b, float cosInner, float cosOuter, float startRadius, int overdraw ) {
+	dlight_t    *dl;
+	qboolean    additive;
+	qboolean    priority;
+	int         slot;
+
+	if ( !tr.registered ) {
+		return;
+	}
+
+	priority = ( overdraw & REF_PRIORITY_DLIGHT ) ? qtrue : qfalse;
+
+	// Pick the dlight slot.  A normal light needs a free slot; a priority light
+	// (the flashlight) must always get one, so when all slots of this scene are
+	// in use it reclaims the last normal slot instead of being dropped.
+	slot = -1;
+	if ( r_numdlights < MAX_DLIGHTS ) {
+		slot = r_numdlights;
+	} else if ( priority ) {
+		// scan from the back for a non-priority slot belonging to this scene/view
+		for ( slot = MAX_DLIGHTS - 1; slot >= r_firstSceneDlight; slot-- ) {
+			if ( !backEndData->dlights[slot].priority ) {
+				break;
+			}
+		}
+		if ( slot < r_firstSceneDlight ) {
+			// every slot of this scene is a priority light: reuse the last slot
+			slot = MAX_DLIGHTS - 1;
+		}
+	}
+	if ( slot < 0 || slot < r_firstSceneDlight ) {
+		// normal light with all slots full (or no slot left for this view)
 		return;
 	}
 	if ( intensity <= 0 ) {
@@ -337,7 +485,7 @@ void RE_AddLightToScene( const vec3_t org, float intensity, float r, float g, fl
 		if ( r_dynamiclight->integer == 0 ) {
 			return;
 		}
-		if ( r_dynamiclight->integer == 2 && !( backEndData->dlights[r_numdlights].forced ) ) {
+		if ( r_dynamiclight->integer == 2 && !( backEndData->dlights[slot].forced ) ) {
 			return;
 		}
 	}
@@ -346,10 +494,17 @@ void RE_AddLightToScene( const vec3_t org, float intensity, float r, float g, fl
 		return;
 	}
 
+	additive = ( overdraw & REF_ADDITIVE_DLIGHT ) ? qtrue : qfalse;
+
 	overdraw &= ~REF_FORCE_DLIGHT;
 	overdraw &= ~REF_JUNIOR_DLIGHT;
+	overdraw &= ~REF_ADDITIVE_DLIGHT;
+	overdraw &= ~REF_PRIORITY_DLIGHT;
 
-	dl = &backEndData->dlights[r_numdlights++];
+	if ( r_numdlights < MAX_DLIGHTS ) {
+		r_numdlights++; // appending a new slot; a reclaimed slot does not grow the list
+	}
+	dl = &backEndData->dlights[slot];
 	VectorCopy( org, dl->origin );
 
 	dl->radius = intensity * r_dlightScale->value;  //----(SA)	modified
@@ -358,6 +513,18 @@ void RE_AddLightToScene( const vec3_t org, float intensity, float r, float g, fl
 	dl->color[2] = b;
 	dl->dlshader = NULL;
 	dl->overdraw = 0;
+	dl->additive = additive;
+	dl->priority = priority;
+	dl->spot = qtrue;
+	VectorCopy( dir, dl->direction );
+	VectorNormalize( dl->direction );
+	VectorClear( dl->transformedDir );
+	dl->cosInner = cosInner;
+	dl->cosOuter = cosOuter;
+	if ( startRadius < 0.0f ) {
+		startRadius = 0.0f;
+	}
+	dl->startRadius = startRadius;
 
 	if ( overdraw == 10 ) { // sorry, hijacking 10 for a quick hack (SA)
 		dl->dlshader = R_GetShaderByHandle( RE_RegisterShader( "negdlightshader" ) );
@@ -367,7 +534,6 @@ void RE_AddLightToScene( const vec3_t org, float intensity, float r, float g, fl
 		dl->overdraw = overdraw;
 	}
 }
-// done.
 
 
 /*

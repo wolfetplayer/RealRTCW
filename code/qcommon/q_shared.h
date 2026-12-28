@@ -1292,8 +1292,20 @@ typedef struct {
 	int dataCount;
 } gameState_t;
 
-#define REF_FORCE_DLIGHT    ( 1 << 31 ) // RF, passed in through overdraw parameter, force this dlight under all conditions
-#define REF_JUNIOR_DLIGHT   ( 1 << 30 ) // (SA) this dlight does not light surfaces.  it only affects dynamic light grid
+// Dlight flags: passed in the high bits of the overdraw parameter of
+// RE_AddLightToScene / RE_AddSpotLightToScene (trap_R_AddLightToScene).
+//   REF_FORCE_DLIGHT    - force this dlight under all conditions (bypasses the r_dynamiclight enabled check)
+//   REF_JUNIOR_DLIGHT   - this dlight does not light surfaces, it only affects the dynamic light grid
+//   REF_ADDITIVE_DLIGHT - flashlight: enables our new brightening logic (additive blend, the light cookie is
+//                         modulated by the surface's diffuse stage) instead of the original multiplicative
+//                         dlight; when this flag is not passed the original multiplicative dlight is used
+//   REF_PRIORITY_DLIGHT - flashlight: the dlight must keep a slot even when all MAX_DLIGHTS (32) slots are
+//                         already in use (it reclaims one non-priority light)
+#define REF_FORCE_DLIGHT    ( 1 << 31 ) // passed in through overdraw parameter, force this dlight under all conditions
+#define REF_JUNIOR_DLIGHT   ( 1 << 30 ) // this dlight does not light surfaces.  it only affects dynamic light grid
+// flashlight
+#define REF_ADDITIVE_DLIGHT ( 1 << 29 ) // see the flag description above: enables the new additive flashlight brightening logic
+#define REF_PRIORITY_DLIGHT ( 1 << 28 ) // see the flag description above: keep a dlight slot even when all slots are full
 
 //=========================================================
 // shared by AI and animation scripting

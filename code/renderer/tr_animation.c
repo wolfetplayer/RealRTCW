@@ -400,7 +400,7 @@ void R_AddAnimSurfaces( trRefEntity_t *ent ) {
 		// don't add third_person objects if not viewing through a portal
 		if ( !personalModel ) {
 			// GR - always tessellate these objects
-			R_AddDrawSurf( (void *)surface, shader, fogNum, qfalse, ATI_TESS_TRUFORM );
+			R_AddDrawSurf( (void *)surface, shader, fogNum, ent->needDlights ? 1 : 0, ATI_TESS_TRUFORM ); // flashlight
 		}
 
 		surface = ( mdsSurface_t * )( (byte *)surface + surface->ofsEnd );
@@ -1107,6 +1107,8 @@ void RB_SurfaceAnim( mdsSurface_t *surface ) {
 	//
 	RB_CHECKOVERFLOW( render_count, surface->numTriangles * 3 );
 
+	RB_FlashlightAddEntityDlightBits(); // flashlight
+
 //DBG_SHOWTIME
 
 	collapse_map   = ( int * )( ( byte * )surface + surface->ofsCollapseMap );
@@ -1621,7 +1623,7 @@ void R_MDRAddAnimSurfaces( trRefEntity_t *ent ) {
 		}
 
 		if ( !personalModel )
-			R_AddDrawSurf( (void *)surface, shader, fogNum, qfalse, ATI_TESS_TRUFORM );
+			R_AddDrawSurf( (void *)surface, shader, fogNum, ent->needDlights ? 1 : 0, ATI_TESS_TRUFORM ); // flashlight
 
 		surface = (mdrSurface_t *)( (byte *)surface + surface->ofsEnd );
 	}
@@ -1671,6 +1673,8 @@ void RB_MDRSurfaceAnim( mdrSurface_t *surface )
 		backEnd.currentEntity->e.oldframe * frameSize );
 
 	RB_CHECKOVERFLOW( surface->numVerts, surface->numTriangles * 3 );
+
+	RB_FlashlightAddEntityDlightBits(); // flashlight
 
 	triangles	= (int *) ((byte *)surface + surface->ofsTriangles);
 	indexes		= surface->numTriangles * 3;

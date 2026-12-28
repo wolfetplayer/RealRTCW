@@ -1548,6 +1548,107 @@ extern void CG_SetupDlightstyles( void );
 #define DEBUGTIME
 #endif
 
+
+/*
+===============
+CG_AddFlashlight
+
+Local player flashlight.  The light is submitted as an additive spot dlight
+(REF_ADDITIVE_DLIGHT) from the eye along the view direction with a cone whose
+outer half angle follows the camera FOV, so it lights a cone in front of the
+player instead of a surrounding sphere.
+===============
+*/
+void CG_AddFlashlight( void ) {
+	vec3_t color;
+	vec3_t origin;
+	float outerHalfAngle, innerHalfAngle;
+	float cosInner, cosOuter;
+	float edge;
+	float startRadius;
+	int i;
+
+	if ( !cg_flashlight.integer || !cg.snap ) {
+		return;
+	}
+
+	if ( cg_flashlightRange.value <= 0.0f ) {
+		return;
+	}
+
+	// "r g b", each 0..1
+	color[0] = 1.0f;
+	color[1] = 0.95f;
+	color[2] = 0.85f;
+	if ( cg_flashlightColor.string[0] ) {
+		sscanf( cg_flashlightColor.string, "%f %f %f", &color[0], &color[1], &color[2] );
+	}
+	// brightness scales the light color; dl->color is converted to 0..255 vertex
+	// colors downstream, so the final rgb must stay clamped to 0..1
+	{
+		float brightness = cg_flashlightBrightness.value;
+
+		if ( brightness < 0.0f ) {
+			brightness = 0.0f;
+		}
+		for ( i = 0; i < 3; i++ ) {
+			color[i] *= brightness;
+			if ( color[i] < 0.0f ) {
+				color[i] = 0.0f;
+			} else if ( color[i] > 1.0f ) {
+				color[i] = 1.0f;
+			}
+		}
+	}
+
+	// cone angles: the outer half angle is cg_flashlightCone (degrees), or half of
+	// the horizontal FOV when cg_flashlightCone is 0, clamped to [10, 75] degrees;
+	// the inner half angle is pulled in by cg_flashlightConeEdge (soft edge)
+	outerHalfAngle = cg_flashlightCone.value;
+	if ( outerHalfAngle <= 0.0f ) {
+		outerHalfAngle = cg.refdef.fov_x * 0.5f;
+	}
+	if ( outerHalfAngle < 10.0f ) {
+		outerHalfAngle = 10.0f;
+	} else if ( outerHalfAngle > 75.0f ) {
+		outerHalfAngle = 75.0f;
+	}
+	edge = cg_flashlightConeEdge.value;
+	if ( edge < 0.0f ) {
+		edge = 0.0f;
+	} else if ( edge > 1.0f ) {
+		edge = 1.0f;
+	}
+	innerHalfAngle = outerHalfAngle * ( 1.0f - edge );
+	if ( innerHalfAngle < 0.0f ) {
+		innerHalfAngle = 0.0f;
+	}
+	cosOuter = cos( outerHalfAngle * M_PI / 180.0f );
+	cosInner = cos( innerHalfAngle * M_PI / 180.0f );
+	if ( cosInner < cosOuter ) {
+		cosInner = cosOuter;
+	}
+
+	// light origin is the first-person view camera position (cg.refdef.vieworg), optionally
+	// shifted along the current view direction (axis[0]) and the camera up axis (axis[2]);
+	// no wall trace, and never based on the player model's head bone/tag
+	VectorMA( cg.refdef.vieworg, cg_flashlightOffsetForward.value, cg.refdef.viewaxis[0], origin );
+	VectorMA( origin, cg_flashlightOffsetUp.value, cg.refdef.viewaxis[2], origin );
+
+	// direction is the view direction
+	// REF_FORCE_DLIGHT: the flashlight works even with r_dynamiclight 0
+	// REF_PRIORITY_DLIGHT: the flashlight always gets a dlight slot, even when all 32 are in use
+	// cg_flashlightRange = radius, cg_flashlightBrightness scales color (clamped above)
+	// cone start radius: radius of the cone at the light origin (0 = pure cone apex)
+	startRadius = cg_flashlightStartRadius.value;
+	if ( startRadius < 0.0f ) {
+		startRadius = 0.0f;
+	}
+	trap_R_AddSpotLightToScene( origin, cg.refdef.viewaxis[0], cg_flashlightRange.value,
+	                            color[0], color[1], color[2], cosInner, cosOuter, startRadius,
+	                            REF_FORCE_DLIGHT | REF_ADDITIVE_DLIGHT | REF_PRIORITY_DLIGHT );
+}
+
 /*
 =================
 CG_DrawActiveFrame
@@ -1555,6 +1656,7 @@ CG_DrawActiveFrame
 Generates and draws a game scene and status information at the given time.
 =================
 */
+
 void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demoPlayback ) {
 	int inwater;
 
@@ -1759,6 +1861,9 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 
 	// let the client system know what our weapon, holdable item and zoom settings are
 	trap_SetUserCmdValue( cg.weaponSelect, cg.holdableSelect, cg.zoomSensitivity, cg.cld, cg.isZoomed, cg.aaStrength, cg.aaDYaw, cg.aaDPitch );
+
+	// flashlight (additive dlight)
+	CG_AddFlashlight();
 
 	// actually issue the rendering calls
 	CG_DrawActive( stereoView );

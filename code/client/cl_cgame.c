@@ -689,6 +689,9 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	case CG_R_ADDLIGHTTOSCENE:
 		re.AddLightToScene( VMA( 1 ), VMF( 2 ), VMF( 3 ), VMF( 4 ), VMF( 5 ), args[6] );
 		return 0;
+	case CG_R_ADDSPOTLIGHTTOSCENE:
+		re.AddSpotLightToScene( VMA( 1 ), VMA( 2 ), VMF( 3 ), VMF( 4 ), VMF( 5 ), VMF( 6 ), VMF( 7 ), VMF( 8 ), VMF( 9 ), args[10] );
+		return 0;
 //	case CG_R_ADDADDITIVELIGHTTOSCENE:
 //		re.AddAdditiveLightToScene( VMA(1), VMF(2), VMF(3), VMF(4), VMF(5) );
 //		return 0;

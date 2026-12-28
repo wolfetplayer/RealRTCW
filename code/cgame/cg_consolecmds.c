@@ -765,12 +765,205 @@ static void CG_DeleteSound_f( void ) {
 	CG_Printf( "Deleted speaker #%i\n", index );
 }
 
+/*
+===================
+CG_Flashlight_f
+
+Toggles the local player's flashlight (cg_flashlight).
+===================
+*/
+static void CG_Flashlight_f( void ) {
+	qboolean on = (qboolean)( cg_flashlight.integer ? qfalse : qtrue );
+
+	trap_Cvar_Set( "cg_flashlight", on ? "1" : "0" );
+	// CG_Printf( "Flashlight %s\n", on ? "on" : "off" );
+
+	if ( on )
+		trap_S_StartLocalSound( cgs.media.flashlightOn, CHAN_LOCAL_SOUND );
+	else
+		trap_S_StartLocalSound( cgs.media.flashlightOff, CHAN_LOCAL_SOUND );
+}
+
+/*
+===================
+CG_FlashlightParseFloat
+
+Parses one command argument as a finite float.  Returns qfalse for anything
+that is not a plain number (including nan/inf) so the caller prints usage
+instead of writing a bad value.
+===================
+*/
+static qboolean CG_FlashlightParseFloat( const char *arg, float *out ) {
+	float value;
+
+	if ( !arg || !arg[0] || !Q_isanumber( arg ) ) {
+		return qfalse;
+	}
+	value = (float)atof( arg );
+	if ( value != value || value > 1.0e30f || value < -1.0e30f ) {
+		return qfalse;
+	}
+	*out = value;
+	return qtrue;
+}
+
+/*
+===================
+CG_FlashlightClamp
+===================
+*/
+static float CG_FlashlightClamp( float value, float minValue, float maxValue ) {
+	if ( value < minValue ) {
+		return minValue;
+	}
+	if ( value > maxValue ) {
+		return maxValue;
+	}
+	return value;
+}
+
+/*
+===================
+CG_FlashlightAngle_f
+
+flashlight_angle [degrees]
+
+Prints or sets the flashlight outer half angle in degrees.  0 lets the light
+follow half of the camera's horizontal FOV.  Values are clamped to [0, 180];
+CG_AddFlashlight still clamps the effective cone to [10, 60].
+===================
+*/
+static void CG_FlashlightAngle_f( void ) {
+	float angle;
+
+	if ( trap_Argc() < 2 ) {
+		CG_Printf( "flashlight_angle: outer half angle %.1f deg, soft edge %.2f (0 = auto from camera FOV)\n",
+		           cg_flashlightCone.value, cg_flashlightConeEdge.value );
+		return;
+	}
+
+	if ( !CG_FlashlightParseFloat( CG_Argv( 1 ), &angle ) ) {
+		CG_Printf( "Usage: flashlight_angle [degrees]  (0 = auto from camera FOV, range 0..180)\n" );
+		return;
+	}
+
+	angle = CG_FlashlightClamp( angle, 0.0f, 180.0f );
+	trap_Cvar_Set( "cg_flashlightCone", va( "%f", angle ) );
+	CG_Printf( "flashlight_angle: outer half angle set to %.1f deg%s\n", angle,
+	           angle <= 0.0f ? " (auto: half of camera FOV)" : "" );
+}
+
+/*
+===================
+CG_FlashlightRange_f
+
+flashlight_range [distance]
+
+Prints or sets the flashlight's maximum distance.  Values are clamped to
+[0, 100000]; 0 turns the light off.
+===================
+*/
+static void CG_FlashlightRange_f( void ) {
+	float range;
+
+	if ( trap_Argc() < 2 ) {
+		CG_Printf( "flashlight_range: max distance %.1f\n", cg_flashlightRange.value );
+		return;
+	}
+
+	if ( !CG_FlashlightParseFloat( CG_Argv( 1 ), &range ) ) {
+		CG_Printf( "Usage: flashlight_range [distance]  (range 0..100000, 0 = off)\n" );
+		return;
+	}
+
+	range = CG_FlashlightClamp( range, 0.0f, 100000.0f );
+	trap_Cvar_Set( "cg_flashlightRange", va( "%f", range ) );
+	CG_Printf( "flashlight_range: max distance set to %.1f%s\n", range,
+	           range <= 0.0f ? " (off)" : "" );
+}
+
+/*
+===================
+CG_FlashlightStart_f
+
+flashlight_start [radius]
+
+Prints or sets the radius of the flashlight cone at the light origin (world
+units).  Values are clamped to [0, 10000]; 0 degenerates the cone to a pure
+apex at the light origin.
+===================
+*/
+static void CG_FlashlightStart_f( void ) {
+	float startRadius;
+
+	if ( trap_Argc() < 2 ) {
+		CG_Printf( "flashlight_start: cone start radius %.2f\n", cg_flashlightStartRadius.value );
+		return;
+	}
+
+	if ( !CG_FlashlightParseFloat( CG_Argv( 1 ), &startRadius ) ) {
+		CG_Printf( "Usage: flashlight_start [radius]  (range 0..10000, 0 = pure cone)\n" );
+		return;
+	}
+
+	startRadius = CG_FlashlightClamp( startRadius, 0.0f, 10000.0f );
+	trap_Cvar_Set( "cg_flashlightStartRadius", va( "%f", startRadius ) );
+	CG_Printf( "flashlight_start: cone start radius set to %.2f\n", startRadius );
+}
+
+/*
+===================
+CG_FlashlightOffset_f
+
+flashlight_offset [forward] [up]
+
+Prints or sets the flashlight origin offset from the first-person eye along the
+view forward and camera up axes.  Values are clamped to [-10000, 10000].
+With one argument only the forward offset changes; the up offset is kept.
+===================
+*/
+static void CG_FlashlightOffset_f( void ) {
+	int argc = trap_Argc();
+	float forward, up;
+
+	if ( argc < 2 ) {
+		CG_Printf( "flashlight_offset: forward %.2f, up %.2f\n",
+		           cg_flashlightOffsetForward.value, cg_flashlightOffsetUp.value );
+		return;
+	}
+
+	if ( !CG_FlashlightParseFloat( CG_Argv( 1 ), &forward ) ||
+	     ( argc >= 3 && !CG_FlashlightParseFloat( CG_Argv( 2 ), &up ) ) ) {
+		CG_Printf( "Usage: flashlight_offset [forward] [up]  (range -10000..10000, positive = forward / up)\n" );
+		return;
+	}
+
+	forward = CG_FlashlightClamp( forward, -10000.0f, 10000.0f );
+	trap_Cvar_Set( "cg_flashlightOffsetForward", va( "%f", forward ) );
+
+	if ( argc >= 3 ) {
+		up = CG_FlashlightClamp( up, -10000.0f, 10000.0f );
+		trap_Cvar_Set( "cg_flashlightOffsetUp", va( "%f", up ) );
+		CG_Printf( "flashlight_offset: forward %.2f, up %.2f\n", forward, up );
+	} else {
+		CG_Printf( "flashlight_offset: forward %.2f (up unchanged: %.2f)\n",
+		           forward, cg_flashlightOffsetUp.value );
+	}
+}
+
 typedef struct {
 	char    *cmd;
 	void ( *function )( void );
 } consoleCommand_t;
 
 static consoleCommand_t commands[] = {
+	// flashlight
+	{"flashlight", CG_Flashlight_f},
+	{"flashlight_angle", CG_FlashlightAngle_f},
+	{"flashlight_range", CG_FlashlightRange_f},
+	{"flashlight_start", CG_FlashlightStart_f},
+	{"flashlight_offset", CG_FlashlightOffset_f},
+
 	{"testgun", CG_TestGun_f},
 	{"testmodel", CG_TestModel_f},
 	{"nextframe", CG_TestModelNextFrame_f},

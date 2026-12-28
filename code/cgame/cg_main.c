@@ -330,6 +330,17 @@ vmCvar_t cg_simpleZoomFov;
 vmCvar_t cg_simpleZoomTimeMs;
 vmCvar_t cg_simpleZoomVenomScale;
 
+// flashlight
+vmCvar_t cg_flashlight;
+vmCvar_t cg_flashlightRange;
+vmCvar_t cg_flashlightBrightness;
+vmCvar_t cg_flashlightColor;
+vmCvar_t cg_flashlightCone;
+vmCvar_t cg_flashlightConeEdge;
+vmCvar_t cg_flashlightOffsetForward;
+vmCvar_t cg_flashlightOffsetUp;
+vmCvar_t cg_flashlightStartRadius;
+
 typedef struct {
 	vmCvar_t    *vmCvar;
 	char        *cvarName;
@@ -596,6 +607,18 @@ cvarTable_t cvarTable[] = {
 	{&cg_simpleZoomFov, "cg_simpleZoomFov", "60", CVAR_ARCHIVE},
 	{&cg_simpleZoomTimeMs, "cg_simpleZoomTimeMs", "120", CVAR_ARCHIVE},
 	{&cg_simpleZoomVenomScale, "cg_simpleZoomVenomScale", "0.5", CVAR_ARCHIVE},
+
+	// flashlight
+	{&cg_flashlight, "cg_flashlight", "0", CVAR_ARCHIVE},	// turn on/off the flashlight
+	{&cg_flashlightRange, "cg_flashlightRange", "900", CVAR_ARCHIVE},
+	{&cg_flashlightBrightness, "cg_flashlightBrightness", "0.8", CVAR_ARCHIVE},
+	{&cg_flashlightColor, "cg_flashlightColor", "1 0.85 0.75", CVAR_ARCHIVE},
+	{&cg_flashlightCone, "cg_flashlightCone", "35", CVAR_ARCHIVE},	// outer half angle in degrees (0 = use half of the camera fov_x)
+	{&cg_flashlightConeEdge, "cg_flashlightConeEdge", "0.3", CVAR_ARCHIVE},	// soft edge ratio (inner half angle = outer * (1 - edge))
+	{&cg_flashlightOffsetForward, "cg_flashlightOffsetForward", "0", CVAR_ARCHIVE},	// offset of the light origin from the first-person eye along the view forward / camera up axes (0 = at the eye)
+	{&cg_flashlightOffsetUp, "cg_flashlightOffsetUp", "0", CVAR_ARCHIVE},
+	{&cg_flashlightStartRadius, "cg_flashlightStartRadius", "8", CVAR_ARCHIVE},	// cone radius at the light origin (world units); 0 = pure cone apex
+
 
 };
 int cvarTableSize = ARRAY_LEN( cvarTable );
@@ -1272,6 +1295,9 @@ static void CG_RegisterSounds( void ) {
 	cgs.media.headShot = trap_S_RegisterSound( "sound/hitsounds/hithead.wav" );
 	cgs.media.bodyShot = trap_S_RegisterSound( "sound/hitsounds/hit.wav" );
 	cgs.media.teamShot = trap_S_RegisterSound( "sound/hitsounds/hitteam.wav" );
+
+	cgs.media.flashlightOn = trap_S_RegisterSound( "sound/misc/flashlight_on.wav" );
+	cgs.media.flashlightOff = trap_S_RegisterSound( "sound/misc/flashlight_off.wav" );
 
 	cgs.media.grenadebounce[GRENBOUNCE_DEFAULT][0]  = trap_S_RegisterSound( "sound/weapons/grenade/hgrenb1a.wav" );
 	cgs.media.grenadebounce[GRENBOUNCE_DEFAULT][1]  = trap_S_RegisterSound( "sound/weapons/grenade/hgrenb2a.wav" );
@@ -2904,6 +2930,9 @@ void CG_Init( int serverMessageNum, int serverCommandSequence ) {
 	cgs.media.charsetPropB      = trap_R_RegisterShaderNoMip( "menu/art/font2_prop.tga" );
 
 	CG_RegisterCvars();
+
+	// start every level with the flashlight off
+	trap_Cvar_Set( "cg_flashlight", "0" );
 
 	CG_InitConsoleCommands();
 

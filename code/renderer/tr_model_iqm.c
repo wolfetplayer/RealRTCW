@@ -1154,7 +1154,7 @@ void R_AddIQMSurfaces( trRefEntity_t *ent ) {
 		}
 
 		if( !personalModel ) {
-			R_AddDrawSurf( (void *)surface, shader, fogNum, 0, ATI_TESS_TRUFORM );
+			R_AddDrawSurf( (void *)surface, shader, fogNum, ent->needDlights ? 1 : 0, ATI_TESS_TRUFORM ); // flashlight
 		}
 
 		surface++;
@@ -1276,6 +1276,8 @@ void RB_IQMSurfaceAnim( surfaceType_t *surface ) {
 	glIndex_t	base;
 
 	RB_CHECKOVERFLOW( surf->num_vertexes, surf->num_triangles * 3 );
+
+	RB_FlashlightAddEntityDlightBits(); // flashlight
 
 	xyz = &data->positions[surf->first_vertex * 3];
 	normal = &data->normals[surf->first_vertex * 3];

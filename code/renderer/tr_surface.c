@@ -951,6 +951,8 @@ static void RB_SurfaceMesh( md3Surface_t *surface ) {
 
 	RB_CHECKOVERFLOW( surface->numVerts, surface->numTriangles * 3 );
 
+	RB_FlashlightAddEntityDlightBits(); // flashlight
+
 	LerpMeshVertexes( surface, backlerp );
 
 	triangles = ( int * )( (byte *)surface + surface->ofsTriangles );
@@ -1165,6 +1167,8 @@ void RB_SurfaceCMesh( mdcSurface_t *surface ) {
 	}
 
 	RB_CHECKOVERFLOW( surface->numVerts, surface->numTriangles * 3 );
+
+	RB_FlashlightAddEntityDlightBits(); // flashlight
 
 	LerpCMeshVertexes( surface, backlerp );
 

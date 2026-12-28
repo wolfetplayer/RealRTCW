@@ -77,7 +77,7 @@ typedef struct {
 
 	float axisLength;           // compensate for non-normalized axis
 
-	qboolean needDlights;       // true for bmodels that touch a dlight
+	int needDlights;            // was qboolean; now a 32-bit mask of dlights that may affect this entity
 	qboolean lightingCalculated;
 	vec3_t lightDir;            // normalized direction towards light
 	vec3_t ambientLight;        // color normalized to 0-255
@@ -466,6 +466,9 @@ typedef struct dlight_s {
 	float radius;
 
 	vec3_t transformed;         // origin in local coordinate system
+	float radiusLocal;          // radius in local coordinate system (same space as transformed)
+	float startRadius;          // spot cone radius at the light origin (world units; 0 = pure cone)
+	float startRadiusLocal;     // start radius in local coordinate system (same space as transformed)
 
 	// Ridah
 	int overdraw;
@@ -475,6 +478,15 @@ typedef struct dlight_s {
 
 	qboolean forced;	//----(SA) use this dlight when r_dynamiclight is either 1 or 2 (rather than just 1) for "important" gameplay lights (alarm lights, etc)
 	//done
+
+	// flashlight
+	qboolean additive;	// add to the framebuffer (dst + src) instead of multiplying it (dst * (1 + src)), so dark surfaces get lit too
+	qboolean priority;	// high priority dlight: always gets a slot, reclaiming a normal one when all slots are full (flashlight)
+	qboolean spot;		// cone (spot) light: direction/transformedDir and cosInner/cosOuter are valid
+	vec3_t direction;	// world-space unit direction of the light
+	vec3_t transformedDir;	// direction in local coordinate system (same space as transformed)
+	float cosInner;		// cosine of the inner cone half angle (full brightness inside)
+	float cosOuter;		// cosine of the outer cone half angle (no light outside)
 
 } dlight_t;
 
@@ -1083,10 +1095,10 @@ typedef struct {
 
 // the renderer front end should never modify glstate_t
 typedef struct {
-	int currenttextures[2];
+	int currenttextures[3]; // flashlight: was [2], third unit for the per-pixel spotlight path
 	int currenttmu;
 	qboolean finishCalled;
-	int texEnv[2];
+	int texEnv[3]; // flashlight: was [2]
 	int faceCulling;
 	unsigned long glStateBits;
 } glstate_t;
@@ -1115,6 +1127,7 @@ typedef struct {
 	backEndCounters_t pc;
 	qboolean isHyperspace;
 	trRefEntity_t   *currentEntity;
+	qboolean currentDlighted;           // flashlight: current drawSurf was flagged dlighted in sort key
 	qboolean skyRenderedThisView;       // flag for drawing sun
 
 	qboolean projection2D;      // if qtrue, drawstretchpic doesn't need to change modes
@@ -1194,6 +1207,8 @@ typedef struct {
 	image_t                 *scratchImage[32];
 	image_t                 *fogImage;
 	image_t                 *dlightImage;   // inverse-square highlight for projective adding
+	image_t                 *spotImage;      // angular spotlight profile (per-pixel cone)
+	image_t                 *spotFalloffImage; // 2D distance falloff profile (u = axial gate, v = range window)
 	image_t                 *flareImage;
 	image_t                 *whiteImage;            // full of 0xff
 	image_t                 *identityLightImage;    // full of tr.identityLightByte
@@ -1370,6 +1385,13 @@ extern cvar_t   *r_drawSun;             // controls drawing of sun quad
 										// "2" also draw lens flare effect centered on sun
 extern cvar_t   *r_dynamiclight;        // dynamic lights enabled/disabled
 extern cvar_t   *r_dlightScale;         // global user attenuation of dlights
+
+// flashlight
+extern cvar_t   *r_flashlightRayFalloff;    // beta: 0 = axial only, 1 = full euclidean distance
+extern cvar_t   *r_flashlightOffAxisBoost;  // k: off-axis ray length boost
+extern cvar_t   *r_flashlightFalloffCurve;  // c: range window curve (read when *spotfalloff is built)
+extern cvar_t   *r_flashlightInnerCone;     // innerR: inner cone radius (read when *spotlight is built)
+
 extern cvar_t   *r_dlightBacks;         // dlight non-facing surfaces for continuity
 
 extern cvar_t  *r_norefresh;            // bypasses the ref rendering
@@ -1713,6 +1735,19 @@ typedef struct shaderCommands_s
 
 extern shaderCommands_t tess;
 
+// OR the current entity's dlight mask into the tess batch for model surfaces.
+// Only drawSurfs flagged dlighted in the sort key and shaders eligible for the
+// dlight pass contribute (shadow/sky/NODLIGHT surfaces stay dark).
+static ID_INLINE void RB_FlashlightAddEntityDlightBits( void ) {
+	if ( backEnd.currentDlighted
+		&& backEnd.currentEntity
+		&& tess.shader
+		&& tess.shader->sort <= SS_OPAQUE
+		&& !( tess.shader->surfaceFlags & ( SURF_NODLIGHT | SURF_SKY ) ) ) {
+		tess.dlightBits |= backEnd.currentEntity->needDlights;
+	}
+}
+
 #ifdef USE_BLOOM
 void RB_SetGL2D (void);
 #endif
@@ -1725,6 +1760,11 @@ void RB_StageIteratorGeneric( void );
 void RB_StageIteratorSky( void );
 void RB_StageIteratorVertexLitTexture( void );
 void RB_StageIteratorLightmappedMultitexture( void );
+
+// compute tess.svars.texcoords[] for a specific shader stage (tcGen + tcMods)
+void RB_FlashlightComputeStageTexCoords( shaderStage_t *stage );
+// pick the stage whose image is the surface's diffuse albedo for additive dlights (NULL if none)
+shaderStage_t *RB_FlashlightSelectAlbedoStage( void );
 
 void RB_AddQuadStamp( vec3_t origin, vec3_t left, vec3_t up, byte *color );
 void RB_AddQuadStampExt( vec3_t origin, vec3_t left, vec3_t up, byte *color, float s1, float t1, float s2, float t2 );
@@ -1844,6 +1884,8 @@ void RE_AddPolysToScene( qhandle_t hShader, int numVerts, const polyVert_t *vert
 // done.
 // Ridah
 void RE_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b, int overdraw );
+void RE_AddSpotLightToScene( const vec3_t org, const vec3_t dir, float intensity, float r, float g, float b, float cosInner, float cosOuter, float startRadius, int overdraw );
+qboolean R_FlashlightGetLastSpotDebug( vec3_t org, vec3_t dir, int *frameCount );
 // done.
 //----(SA)
 void RE_AddCoronaToScene( const vec3_t org, float r, float g, float b, float scale, int id, int flags );

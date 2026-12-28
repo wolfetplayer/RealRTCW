@@ -1545,6 +1545,10 @@ typedef struct {
 	sfxHandle_t bodyShot;
 	sfxHandle_t teamShot;
 
+	// flashlight
+	sfxHandle_t flashlightOn;
+	sfxHandle_t flashlightOff;
+
 	//----(SA)	added
 	sfxHandle_t grenadePulseSound4;
 	sfxHandle_t grenadePulseSound3;
@@ -2056,6 +2060,17 @@ extern vmCvar_t cg_simpleZoomFov;
 extern vmCvar_t cg_simpleZoomTimeMs;
 extern vmCvar_t cg_simpleZoomVenomScale;
 
+// flashlight
+extern vmCvar_t cg_flashlight;
+extern vmCvar_t cg_flashlightRange;
+extern vmCvar_t cg_flashlightBrightness;
+extern vmCvar_t cg_flashlightColor;
+extern vmCvar_t cg_flashlightCone;
+extern vmCvar_t cg_flashlightConeEdge;
+extern vmCvar_t cg_flashlightOffsetForward;
+extern vmCvar_t cg_flashlightOffsetUp;
+extern vmCvar_t cg_flashlightStartRadius;
+
 //
 // cg_main.c
 //
@@ -2097,6 +2112,7 @@ void CG_ZoomOut_f( void );
 void CG_ZoomUp_f( void );
 
 void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demoPlayback );
+void CG_AddFlashlight( void );
 
 void CG_Concussive( centity_t *cent );
 
@@ -2677,7 +2693,10 @@ void        trap_R_AddPolyToScene( qhandle_t hShader, int numVerts, const polyVe
 void        trap_R_AddPolysToScene( qhandle_t hShader, int numVerts, const polyVert_t *verts, int numPolys );
 void        trap_RB_ZombieFXAddNewHit( int entityNum, const vec3_t hitPos, const vec3_t hitDir );
 // done.
+// pass overdraw REF_ADDITIVE_DLIGHT to use the new brightening logic
 void        trap_R_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b, int overdraw );
+// spot light: org=world origin, dir=world direction, intensity=radius, r/g/b=color, cosInner/cosOuter=cone cosines, startRadius=cone radius at origin, overdraw=flags
+void        trap_R_AddSpotLightToScene( const vec3_t org, const vec3_t dir, float intensity, float r, float g, float b, float cosInner, float cosOuter, float startRadius, int overdraw );
 void	    trap_R_AddAdditiveLightToScene( const vec3_t org, float intensity, float r, float g, float b );
 void        trap_R_AddCoronaToScene( const vec3_t org, float r, float g, float b, float scale, int id, int flags );  //----(SA)	modified
 void        trap_R_RenderScene( const refdef_t *fd );

@@ -1535,6 +1535,182 @@ void R_SortDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 }
 
 /*
+=================
+R_FlashlightModelLocalBounds
+
+Fills mins/maxs with the local-space bounding box of a model entity at its
+current frames. Returns qfalse if the model has no usable bounds.
+=================
+*/
+static qboolean R_FlashlightModelLocalBounds( const trRefEntity_t *ent, const model_t *model, vec3_t mins, vec3_t maxs ) {
+	int i;
+	int frame, oldframe;
+
+	switch ( model->type ) {
+	case MOD_MESH: {
+		md3Header_t *header = model->md3[0];
+		md3Frame_t  *frames;
+
+		if ( !header || header->numFrames <= 0 ) {
+			return qfalse;
+		}
+		frames = ( md3Frame_t * )( (byte *)header + header->ofsFrames );
+		frame = ent->e.frame;
+		oldframe = ent->e.oldframe;
+		if ( frame < 0 || frame >= header->numFrames ) {
+			frame = 0;
+		}
+		if ( oldframe < 0 || oldframe >= header->numFrames ) {
+			oldframe = 0;
+		}
+		for ( i = 0; i < 3; i++ ) {
+			mins[i] = MIN( frames[oldframe].bounds[0][i], frames[frame].bounds[0][i] );
+			maxs[i] = MAX( frames[oldframe].bounds[1][i], frames[frame].bounds[1][i] );
+		}
+		return qtrue;
+	}
+	case MOD_MDC: {
+		mdcHeader_t *header = model->mdc[0];
+		md3Frame_t  *frames;
+
+		if ( !header || header->numFrames <= 0 ) {
+			return qfalse;
+		}
+		frames = ( md3Frame_t * )( (byte *)header + header->ofsFrames );
+		frame = ent->e.frame;
+		oldframe = ent->e.oldframe;
+		if ( frame < 0 || frame >= header->numFrames ) {
+			frame = 0;
+		}
+		if ( oldframe < 0 || oldframe >= header->numFrames ) {
+			oldframe = 0;
+		}
+		for ( i = 0; i < 3; i++ ) {
+			mins[i] = MIN( frames[oldframe].bounds[0][i], frames[frame].bounds[0][i] );
+			maxs[i] = MAX( frames[oldframe].bounds[1][i], frames[frame].bounds[1][i] );
+		}
+		return qtrue;
+	}
+	case MOD_MDS: {
+		mdsHeader_t *header = model->mds;
+		mdsFrame_t  *newFrame, *oldFrame;
+		int frameSize;
+
+		if ( !header || header->numFrames <= 0 ) {
+			return qfalse;
+		}
+		frameSize = (int)( sizeof( mdsFrame_t ) - sizeof( mdsBoneFrameCompressed_t ) + header->numBones * sizeof( mdsBoneFrameCompressed_t ) );
+		frame = ent->e.frame;
+		oldframe = ent->e.oldframe;
+		if ( frame < 0 || frame >= header->numFrames ) {
+			frame = 0;
+		}
+		if ( oldframe < 0 || oldframe >= header->numFrames ) {
+			oldframe = 0;
+		}
+		newFrame = ( mdsFrame_t * )( (byte *)header + header->ofsFrames + frame * frameSize );
+		oldFrame = ( mdsFrame_t * )( (byte *)header + header->ofsFrames + oldframe * frameSize );
+		for ( i = 0; i < 3; i++ ) {
+			mins[i] = MIN( oldFrame->bounds[0][i], newFrame->bounds[0][i] );
+			maxs[i] = MAX( oldFrame->bounds[1][i], newFrame->bounds[1][i] );
+		}
+		return qtrue;
+	}
+	case MOD_MDR: {
+		mdrHeader_t *header = (mdrHeader_t *)model->modelData;
+		mdrFrame_t  *newFrame, *oldFrame;
+		int frameSize;
+
+		if ( !header || header->numFrames <= 0 ) {
+			return qfalse;
+		}
+		frameSize = (size_t)( &((mdrFrame_t *)0)->bones[ header->numBones ] );
+		frame = ent->e.frame;
+		oldframe = ent->e.oldframe;
+		if ( frame < 0 || frame >= header->numFrames ) {
+			frame = 0;
+		}
+		if ( oldframe < 0 || oldframe >= header->numFrames ) {
+			oldframe = 0;
+		}
+		newFrame = ( mdrFrame_t * )( (byte *)header + header->ofsFrames + frameSize * frame );
+		oldFrame = ( mdrFrame_t * )( (byte *)header + header->ofsFrames + frameSize * oldframe );
+		for ( i = 0; i < 3; i++ ) {
+			mins[i] = MIN( oldFrame->bounds[0][i], newFrame->bounds[0][i] );
+			maxs[i] = MAX( oldFrame->bounds[1][i], newFrame->bounds[1][i] );
+		}
+		return qtrue;
+	}
+	case MOD_IQM: {
+		iqmData_t   *data = (iqmData_t *)model->modelData;
+		const vec_t *newBounds, *oldBounds;
+
+		if ( !data || !data->bounds ) {
+			return qfalse;
+		}
+		frame = ent->e.frame;
+		oldframe = ent->e.oldframe;
+		if ( data->num_frames <= 0 ) {
+			frame = oldframe = 0;
+		} else {
+			if ( frame < 0 || frame >= data->num_frames ) {
+				frame = 0;
+			}
+			if ( oldframe < 0 || oldframe >= data->num_frames ) {
+				oldframe = 0;
+			}
+		}
+		newBounds = data->bounds + 6 * frame;
+		oldBounds = data->bounds + 6 * oldframe;
+		for ( i = 0; i < 3; i++ ) {
+			mins[i] = MIN( oldBounds[i], newBounds[i] );
+			maxs[i] = MAX( oldBounds[i + 3], newBounds[i + 3] );
+		}
+		return qtrue;
+	}
+	default:
+		return qfalse;
+	}
+}
+
+/*
+=================
+R_FlashlightEntityDlightMask
+
+Test every dynamic light against the entity's local-space bounding box.
+Lights must already be transformed to local space by R_TransformDlights.
+=================
+*/
+static int R_FlashlightEntityDlightMask( const vec3_t mins, const vec3_t maxs, int renderfx ) {
+	int i, j;
+	dlight_t *dl;
+	int mask;
+
+	( void )renderfx; // kept for signature compatibility; spot lights are no longer excluded
+
+	mask = 0;
+	for ( i = 0; i < tr.refdef.num_dlights; i++ ) {
+		dl = &tr.refdef.dlights[i];
+
+		// see if the light is close enough to the bounds to matter
+		for ( j = 0; j < 3; j++ ) {
+			if ( dl->transformed[j] - maxs[j] > dl->radiusLocal ) {
+				break;
+			}
+			if ( mins[j] - dl->transformed[j] > dl->radiusLocal ) {
+				break;
+			}
+		}
+		if ( j < 3 ) {
+			continue;
+		}
+
+		mask |= ( int )( 1u << i );
+	}
+	return mask;
+}
+
+/*
 =============
 R_AddEntitySurfaces
 =============
@@ -1552,7 +1728,7 @@ void R_AddEntitySurfaces( void ) {
 		  tr.currentEntityNum++ ) {
 		ent = tr.currentEntity = &tr.refdef.entities[tr.currentEntityNum];
 
-		ent->needDlights = qfalse;
+		ent->needDlights = 0; // flashlight
 
 		// preshift the value we are going to OR into the drawsurf sort
 		tr.shiftedEntityNum =
@@ -1598,6 +1774,18 @@ void R_AddEntitySurfaces( void ) {
 // GR - not tessellated
 				R_AddDrawSurf( &entitySurface, tr.defaultShader, 0, 0, ATI_TESS_NONE );
 			} else {
+				// flashlight
+				// compute the 32-bit dlight mask for model entities (bmodels are handled
+				// by R_DlightBmodel); lights are transformed into the entity's local space
+				// so bounds, rotation and scale are handled consistently
+				if ( tr.currentModel->type != MOD_BRUSH && tr.refdef.num_dlights > 0 ) {
+					vec3_t mins, maxs;
+					if ( R_FlashlightModelLocalBounds( ent, tr.currentModel, mins, maxs ) ) {
+						R_TransformDlights( tr.refdef.num_dlights, tr.refdef.dlights, &tr.or );
+						ent->needDlights = R_FlashlightEntityDlightMask( mins, maxs, ent->e.renderfx );
+					}
+				}
+
 				switch ( tr.currentModel->type ) {
 				case MOD_MESH:
 					R_AddMD3Surfaces( ent );

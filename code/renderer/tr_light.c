@@ -48,13 +48,55 @@ the back end (before doing the lighting calculation)
 */
 void R_TransformDlights( int count, dlight_t *dl, orientationr_t *or ) {
 	int i;
-	vec3_t temp;
+	vec3_t temp, tempDir;
+	float axisScale[3];
+	float minLen;
+	float dirLen;
+
+	// A world offset d = sum( l_j * or->axis[j] ) has local coordinates
+	// l_i = dot( d, axis_i ) / len_i^2, so scaled (non-normalized) entity axes
+	// are divided by the squared axis length to recover the true local
+	// coordinates that match the local model bounds.
+	// The dlight radius is in world units; dividing it by the smallest axis
+	// length puts it in the same local space (exact for uniform scale,
+	// conservative for non-uniform scale so no lit area is lost).
+	minLen = 0.0f;
+	for ( i = 0; i < 3; i++ ) {
+		float len = VectorLength( or->axis[i] );
+		axisScale[i] = ( len > 1e-6f ) ? ( 1.0f / ( len * len ) ) : 0.0f;
+		if ( len > 1e-6f && ( minLen <= 0.0f || len < minLen ) ) {
+			minLen = len;
+		}
+	}
+	if ( minLen <= 0.0f ) {
+		minLen = 1.0f; // degenerate axes: fall back to the world-space radius
+	}
 
 	for ( i = 0 ; i < count ; i++, dl++ ) {
 		VectorSubtract( dl->origin, or->origin, temp );
-		dl->transformed[0] = DotProduct( temp, or->axis[0] );
-		dl->transformed[1] = DotProduct( temp, or->axis[1] );
-		dl->transformed[2] = DotProduct( temp, or->axis[2] );
+		dl->transformed[0] = DotProduct( temp, or->axis[0] ) * axisScale[0];
+		dl->transformed[1] = DotProduct( temp, or->axis[1] ) * axisScale[1];
+		dl->transformed[2] = DotProduct( temp, or->axis[2] ) * axisScale[2];
+		dl->radiusLocal = dl->radius / minLen;
+		dl->startRadiusLocal = dl->startRadius / minLen;
+
+		if ( dl->spot ) {
+			// directions have no origin to subtract: rotate the world-space unit
+			// direction into local space by the same inverse axis scale, then
+			// renormalize (scaled/non-uniform axes change the length)
+			tempDir[0] = DotProduct( dl->direction, or->axis[0] ) * axisScale[0];
+			tempDir[1] = DotProduct( dl->direction, or->axis[1] ) * axisScale[1];
+			tempDir[2] = DotProduct( dl->direction, or->axis[2] ) * axisScale[2];
+			dirLen = VectorLength( tempDir );
+			if ( dirLen > 1e-6f ) {
+				VectorScale( tempDir, 1.0f / dirLen, dl->transformedDir );
+			} else {
+				// degenerate direction/axes: no cone, handled as unlit downstream
+				VectorClear( dl->transformedDir );
+			}
+		} else {
+			VectorClear( dl->transformedDir );
+		}
 	}
 }
 
@@ -80,10 +122,10 @@ void R_DlightBmodel( bmodel_t *bmodel ) {
 
 		// see if the point is close enough to the bounds to matter
 		for ( j = 0 ; j < 3 ; j++ ) {
-			if ( dl->transformed[j] - bmodel->bounds[1][j] > dl->radius ) {
+			if ( dl->transformed[j] - bmodel->bounds[1][j] > dl->radiusLocal ) {
 				break;
 			}
-			if ( bmodel->bounds[0][j] - dl->transformed[j] > dl->radius ) {
+			if ( bmodel->bounds[0][j] - dl->transformed[j] > dl->radiusLocal ) {
 				break;
 			}
 		}
@@ -92,16 +134,11 @@ void R_DlightBmodel( bmodel_t *bmodel ) {
 		}
 
 		// we need to check this light
-		mask |= 1 << i;
+		mask |= ( int )( 1u << i );
 	}
 
-	// RF, this is why some dlights wouldn't light up bmodels
-
-	//tr.currentEntity->needDlights = (mask != 0);
-
-	// (SA) isn't this dangerous to do to an enumerated type? (setting it to an int)
-	//		meaning, shouldn't ->needDlights be changed to an int rather than a qbool?
-
+	// needDlights is a 32-bit dlight mask; the full mask is stored on the entity
+	// because the drawSurf sort key only carries a 2-bit "needs dlights" flag
 	tr.currentEntity->needDlights = mask;
 
 

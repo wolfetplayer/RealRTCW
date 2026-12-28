@@ -489,7 +489,7 @@ void R_AddMDCSurfaces( trRefEntity_t *ent ) {
 		// don't add third_person objects if not viewing through a portal
 		if ( !personalModel ) {
 // GR - tessellate according to model capabilities
-			R_AddDrawSurf( (void *)surface, shader, fogNum, qfalse, tr.currentModel->ATI_tess );
+			R_AddDrawSurf( (void *)surface, shader, fogNum, ent->needDlights ? 1 : 0, tr.currentModel->ATI_tess ); // flashlight
 		}
 
 		surface = ( mdcSurface_t * )( (byte *)surface + surface->ofsEnd );

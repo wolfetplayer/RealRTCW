@@ -84,6 +84,12 @@ cvar_t  *r_dynamiclight;
 cvar_t  *r_dlightBacks;
 cvar_t  *r_dlightScale; //----(SA)	added
 
+//flashlight
+cvar_t  *r_flashlightRayFalloff;
+cvar_t  *r_flashlightOffAxisBoost;
+cvar_t  *r_flashlightFalloffCurve;
+cvar_t  *r_flashlightInnerCone;
+
 cvar_t  *r_waterFogColor;   //----(SA)	added
 cvar_t  *r_mapFogColor;
 cvar_t  *r_savegameFogColor;    //----(SA)	added
@@ -1003,6 +1009,16 @@ void GL_SetDefaultState( void ) {
 		GL_SelectTexture( 0 );
 	}
 
+	// flashlight
+	// third texture unit is used by the per-pixel spotlight path
+	if ( qglActiveTextureARB && glConfig.numTextureUnits >= 3 ) {
+		GL_SelectTexture( 2 );
+		GL_TextureMode( r_textureMode->string );
+		GL_TexEnv( GL_MODULATE );
+		qglDisable( GL_TEXTURE_2D );
+		GL_SelectTexture( 0 );
+	}
+
 	qglEnable( GL_TEXTURE_2D );
 	GL_TextureMode( r_textureMode->string );
 	GL_TexEnv( GL_MODULATE );
@@ -1332,6 +1348,17 @@ void R_Register( void ) {
 	r_drawSun = ri.Cvar_Get( "r_drawSun", "1", CVAR_ARCHIVE );
 	r_dynamiclight = ri.Cvar_Get( "r_dynamiclight", "1", CVAR_ARCHIVE );
 	r_dlightScale = ri.Cvar_Get( "r_dlightScale", "1.0", CVAR_ARCHIVE );   //----(SA)	added
+	
+	//flashlight
+	r_flashlightRayFalloff = ri.Cvar_Get( "r_flashlightRayFalloff", "1.0", CVAR_ARCHIVE );
+	ri.Cvar_CheckRange( r_flashlightRayFalloff, 0.0f, 1.0f, qfalse );
+	r_flashlightOffAxisBoost = ri.Cvar_Get( "r_flashlightOffAxisBoost", "0.6", CVAR_ARCHIVE );
+	ri.Cvar_CheckRange( r_flashlightOffAxisBoost, 0.0f, 4.0f, qfalse );
+	r_flashlightFalloffCurve = ri.Cvar_Get( "r_flashlightFalloffCurve", "0.5", CVAR_ARCHIVE );
+	ri.Cvar_CheckRange( r_flashlightFalloffCurve, 0.0f, 8.0f, qfalse );
+	r_flashlightInnerCone = ri.Cvar_Get( "r_flashlightInnerCone", "0.2", CVAR_ARCHIVE );
+	ri.Cvar_CheckRange( r_flashlightInnerCone, 0.0f, 0.9f, qfalse );
+
 	r_dlightBacks = ri.Cvar_Get( "r_dlightBacks", "1", CVAR_ARCHIVE );
 	r_finish = ri.Cvar_Get( "r_finish", "0", CVAR_ARCHIVE );
 	r_textureMode = ri.Cvar_Get( "r_textureMode", "GL_LINEAR_MIPMAP_NEAREST", CVAR_ARCHIVE );
@@ -1675,6 +1702,7 @@ refexport_t *GetRefAPI( int apiVersion, refimport_t *rimp ) {
 	re.AddPolysToScene  = RE_AddPolysToScene;
 	// done.
 	re.AddLightToScene  = RE_AddLightToScene;
+	re.AddSpotLightToScene = RE_AddSpotLightToScene; // flashlight
 //----(SA)
 	re.AddCoronaToScene = RE_AddCoronaToScene;
 	re.SetFog           = R_SetFog;

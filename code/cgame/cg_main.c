@@ -250,6 +250,8 @@ vmCvar_t cg_hitMarkerSize;
 vmCvar_t cg_hitMarkerAlpha;
 vmCvar_t cg_solidHitMarker;
 
+vmCvar_t cg_directionIndicator;
+
 vmCvar_t cg_reloading;      //----(SA)	added
 
 // JPW NERVE
@@ -528,6 +530,8 @@ cvarTable_t cvarTable[] = {
 	{ &cg_hitMarkerSize, "cg_hitMarkerSize", "0", CVAR_ARCHIVE },
 	{ &cg_hitMarkerAlpha, "cg_hitMarkerAlpha", "0.75", CVAR_ARCHIVE },
 	{ &cg_solidHitMarker, "cg_solidHitMarker", "0", CVAR_ARCHIVE },
+
+	{ &cg_directionIndicator, "cg_directionIndicator", "0", CVAR_ARCHIVE },
 
 	{&cg_ironChallenge, "g_ironchallenge", "0", CVAR_SERVERINFO | CVAR_ROM},
 	{&cg_nohudChallenge, "g_nohudchallenge", "0", CVAR_SERVERINFO | CVAR_ROM},
